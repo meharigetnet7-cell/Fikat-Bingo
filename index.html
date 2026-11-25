@@ -1,61 +1,96 @@
 <!DOCTYPE html>
 <html lang="am">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fikat Bingo</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            text-align: center;
-            background-color: #f4f4f9;
-            margin: 0;
-            padding: 20px;
-        }
-        .container {
-            max-width: 400px;
-            margin: auto;
-            background: white;
-            padding: 20px;
-            border-radius: 10px;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-        }
-        h1 { color: #333; }
-        .balance-card {
-            background: #e2e8f0;
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-        }
-        .btn {
-            background-color: #4CAF50;
-            color: white;
-            padding: 15px 20px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            width: 100%;
-            font-size: 16px;
-        }
-        .btn:hover { background-color: #45a049; }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fikat Bingo</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div class="app-container">
+    <header class="top-bar">
+      <div class="stat-box">
+        <span class="stat-label">ROOM</span>
+        <span id="room-name" class="stat-value">VIP</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">SOLD</span>
+        <span id="sold-count" class="stat-value">0</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">TIME</span>
+        <span id="timer-display" class="stat-value">30s</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">BALANCE</span>
+        <span id="balance-display" class="stat-value">0.00 ETB</span>
+      </div>
+    </header>
 
-<div class="container">
-    <h1>Fikat Bingo 🎨</h1>
-    <div class="balance-card">
-        <h3>የእርስዎ ቀሪ ሂሳብ</h3>
-        <p id="balance">0.00 ETB</p>
+    <section class="round-strip">
+      <div>STAKE: <strong id="stake-display">10 ETB</strong></div>
+      <div>PLAYERS: <strong id="players-count">0</strong></div>
+      <div>PRIZE POOL: <strong id="prize-display">0 ETB</strong></div>
+      <div>BALLS: <strong id="balls-count">0/75</strong></div>
+    </section>
+
+    <main id="buying-view">
+      <div id="selection-grid" class="selection-grid"></div>
+      <div id="status-banner" class="status-banner hidden"></div>
+      <section class="slots-area">
+        <div id="slot-1" class="slot-card empty">
+          <span>+ SLOT 1 EMPTY</span>
+        </div>
+        <div id="slot-2" class="slot-card empty">
+          <span>+ SLOT 2 EMPTY</span>
+        </div>
+      </section>
+      <div class="action-row">
+        <button id="join-game-btn" class="btn-primary">ጨዋታ ይግቡ (JOIN)</button>
+      </div>
+    </main>
+
+    <section id="calling-view" class="calling-view hidden">
+      <div class="master-board-wrap">
+        <div class="bingo-headers">
+          <span class="h-b">B</span>
+          <span class="h-i">I</span>
+          <span class="h-n">N</span>
+          <span class="h-g">G</span>
+          <span class="h-o">O</span>
+        </div>
+        <div id="master-board" class="master-board"></div>
+      </div>
+
+      <div class="caller-panel">
+        <div id="current-call-ball" class="current-call-ball">--</div>
+        <div id="recent-calls" class="recent-calls"></div>
+        <div class="in-progress-box">
+          <div class="hourglass">⏳</div>
+          <p class="in-progress-title">GAME IN PROGRESS</p>
+          <p class="in-progress-sub">የተመረጡ ቁጥሮች በካርድዎ ላይ በራስ-ሰር ይደምቃሉ።</p>
+        </div>
+      </div>
+
+      <div id="player-cards-area" class="player-cards-area"></div>
+    </section>
+
+    <div id="winner-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="winner-badge">1 አሸናፊ</div>
+        <h2 id="winner-name" class="winner-name">Winner</h2>
+        <div class="prize-box">
+          <span>TOTAL PRIZE POOL</span>
+          <strong id="winner-prize">0 ETB</strong>
+        </div>
+        <div id="winner-card-preview" class="winner-card-preview"></div>
+        <div class="next-round-bar">
+          NEXT ROUND: <span id="next-round-timer">15s</span>
+        </div>
+      </div>
     </div>
-    <button class="btn" onclick="startGame()">ጨዋታ ይጀምሩ</button>
-</div>
+  </div>
 
-<script>
-    function startGame() {
-        alert("ጨዋታው ተጀምሯል!");
-    }
-</script>
-
+  <script src="script.js"></script>
 </body>
 </html>
