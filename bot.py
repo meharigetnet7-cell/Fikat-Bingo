@@ -1,8 +1,11 @@
 import asyncio
 import logging
+import os
 import re
 import sqlite3
+import threading
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
@@ -10,17 +13,37 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
-    ReplyKeyboardRemove,
     WebAppInfo,
 )
 
-API_TOKEN = "os.getenv('BOT_TOKEN')"
-ADMIN_ID = 533712814
+API_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 DB_NAME = "bot_database.db"
 MINI_APP_URL = "https://6b08192cbc09b0e91cf717ac--clever-pasca-e42fb5.netlify.app/"
 TELEBIRR_NUMBER = "0932596607"
 
 logging.basicConfig(level=logging.INFO)
+
+if not API_TOKEN:
+    raise ValueError("BOT_TOKEN environment variable is missing or empty.")
+
+
+class HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"OK")
+
+    def log_message(self, format, *args):
+        pass
+
+
+def start_health_server():
+    port = int(os.environ.get("PORT", 3000))
+    server = HTTPServer(("0.0.0.0", port), HealthHandler)
+    logging.info(f"Health server listening on port {port}")
+    server.serve_forever()
+
 
 bot = Bot(token=API_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
@@ -478,7 +501,23 @@ async def lock_vip_command(message: types.Message):
     await message.answer(msg)
 
 
+@dp.message(Command("start"))
+async def start_command(message: types.Message):
+    user_id = message.from_user.id
+    username = message.from_user.username or ""
+    args = message.text.split(maxsplit=1)
+    referrer = None
+    if len(args) > 1 and args[1].isdigit():
+        ref_id = int(args[1])
+        if ref_id != user_id and user_exists(ref_id):
+            referrer = ref_id
 
+    upsert_user(user_id, username=username, referrer=referrer)
+    await message.answer(
+        "እንኳን ወደ ቢንጎ ቦት በደህና መጡ!\n"
+        "ለመጀመር /menu ወይም /deposit ይጠቀሙ።",
+        reply_markup=get_mini_app_keyboard(user_id),
+    )
 
 
 @dp.message(Command("menu"))
@@ -709,11 +748,8 @@ async def main():
 
 
 if __name__ == "__main__":
+    threading.Thread(target=start_health_server, daemon=True).start()
     try:
         asyncio.run(main())
     except (KeyboardInterrupt, SystemExit):
         logging.info("Bot stopped")
-        if __name__ == "__main__":
-         import os
-    port = int(os.environ.get('PORT', 3000))
-    print(f"Bot is running on port {3000}")
