@@ -3,5 +3,16 @@
         "balance": 0.0,
         "username": null,
         "history": []
+    },
+    "8236134672": {
+        "balance": 0.0,
+        "username": "Noxabit_Admin",
+        "history": []
+    },
+    "6374881596": {
+        "balance": 0.0,
+        "username": null,
+        "history": [],
+        "referrer": null
     }
 }

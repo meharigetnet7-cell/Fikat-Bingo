@@ -1,96 +1,246 @@
 <!DOCTYPE html>
 <html lang="am">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Fikat Bingo</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    /* ለ Invite ገጽ ብቻ የሚሆን ዲዛይን */
+    .invite-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 20px;
+    }
+    .invite-modal-overlay.hidden-phase {
+      display: none !important;
+    }
+    .invite-modal-card {
+      background: #1e2433;
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 24px 20px;
+      width: 100%;
+      max-width: 340px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .invite-modal-card h3 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      color: #ffd166;
+    }
+    .invite-modal-card p {
+      margin: 0 0 20px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #d1d5db;
+    }
+    .share-icons-row {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-bottom: 16px;
+    }
+    .share-app-btn {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 14px 10px;
+      border-radius: 12px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+      color: #ffffff;
+      transition: transform 0.15s ease;
+    }
+    .share-app-btn:active {
+      transform: scale(0.96);
+    }
+    .tg-share-btn {
+      background: #229ED9;
+    }
+    .wa-share-btn {
+      background: #25D366;
+    }
+    .close-invite-btn {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+  </style>
 </head>
 <body>
-  <div class="app-container">
-    <header class="top-bar">
-      <div class="stat-box">
-        <span class="stat-label">ROOM</span>
-        <span id="room-name" class="stat-value">VIP</span>
-      </div>
-      <div class="stat-box">
-        <span class="stat-label">SOLD</span>
-        <span id="sold-count" class="stat-value">0</span>
-      </div>
-      <div class="stat-box">
-        <span class="stat-label">TIME</span>
-        <span id="timer-display" class="stat-value">30s</span>
-      </div>
-      <div class="stat-box">
-        <span class="stat-label">BALANCE</span>
-        <span id="balance-display" class="stat-value">0.00 ETB</span>
-      </div>
-    </header>
 
-    <section class="round-strip">
-      <div>STAKE: <strong id="stake-display">10 ETB</strong></div>
-      <div>PLAYERS: <strong id="players-count">0</strong></div>
-      <div>PRIZE POOL: <strong id="prize-display">0 ETB</strong></div>
-      <div>BALLS: <strong id="balls-count">0/75</strong></div>
-    </section>
+<div class="app-container">
+  <div id="status-banner" class="status-banner hidden-phase"></div>
 
-    <main id="buying-view">
-      <div id="selection-grid" class="selection-grid"></div>
-      <div id="status-banner" class="status-banner hidden"></div>
-      <section class="slots-area">
-        <div id="slot-1" class="slot-card empty">
-          <span>+ SLOT 1 EMPTY</span>
+  <!-- Game Header Bar -->
+  <div id="game-header-bar" class="game-header-bar hidden-phase">
+    <div class="header-pill vip-pill" data-key="vip_badge">VIP 👑</div>
+    <div class="header-pill std-pill">SOLD: <span id="hdr-sold">0</span></div>
+    <div class="header-pill std-pill"><span data-key="time_label">TIME</span>: <span id="hdr-time">--</span></div>
+    <div class="header-pill bal-pill"><span data-key="balance_label">BAL</span>: <span id="hdr-balance">100 ETB</span></div>
+  </div>
+
+  <!-- PHASE 1: Multi-Language Bot Interface -->
+  <div id="bot-interface-view" class="bot-interface-view">
+    <div class="bot-chat-mock">
+      <div class="bot-msg" data-key="welcome_message">እንኳን ወደ Fikat Bingo በደህና መጡ!</div>
+      <div id="deposit-prompt-box" class="deposit-box hidden-phase">
+        <div class="deposit-warn" data-key="insufficient_balance">⚠️ በቂ ባላንስ የለዎትም! እባክዎ ባላንስ ይሙሉ።</div>
+        <div class="deposit-account-row">
+          <span>Telebirr: <strong id="deposit-acc-num">0932596607</strong></span>
+          <button type="button" id="copy-acc-btn" class="copy-btn" data-key="copy_text">Copy</button>
         </div>
-        <div id="slot-2" class="slot-card empty">
-          <span>+ SLOT 2 EMPTY</span>
-        </div>
-      </section>
-      <div class="action-row">
-        <button id="join-game-btn" class="btn-primary">ጨዋታ ይግቡ (JOIN)</button>
+        <button type="button" id="mock-topup-btn" class="topup-sim-btn" data-key="topup_text">+100 ETB ሙላ</button>
       </div>
-    </main>
+    </div>
 
-    <section id="calling-view" class="calling-view hidden">
-      <div class="master-board-wrap">
-        <div class="bingo-headers">
-          <span class="h-b">B</span>
-          <span class="h-i">I</span>
-          <span class="h-n">N</span>
-          <span class="h-g">G</span>
-          <span class="h-o">O</span>
-        </div>
-        <div id="master-board" class="master-board"></div>
+    <!-- Room Selection Overlay -->
+    <div id="room-popup-menu" class="room-popup-menu hidden-phase">
+      <div class="room-popup-title" data-key="select_stake">መደብ ይምረጡ</div>
+      <div class="room-popup-btns">
+        <button type="button" class="room-choice-btn" data-stake="10">10 ብር</button>
+        <button type="button" class="room-choice-btn" data-stake="25">25 ብር</button>
+        <button type="button" class="room-choice-btn" data-stake="50">50 ብር</button>
       </div>
+    </div>
 
-      <div class="caller-panel">
-        <div id="current-call-ball" class="current-call-ball">--</div>
-        <div id="recent-calls" class="recent-calls"></div>
-        <div class="in-progress-box">
-          <div class="hourglass">⏳</div>
-          <p class="in-progress-title">GAME IN PROGRESS</p>
-          <p class="in-progress-sub">የተመረጡ ቁጥሮች በካርድዎ ላይ በራስ-ሰር ይደምቃሉ።</p>
-        </div>
+    <!-- Expanded 3-Row Dashboard -->
+    <div class="dashboard-grid">
+      <div class="dash-row primary-row">
+        <button type="button" id="bot-play-btn" class="dash-btn primary-play" data-key="btn_play">▶️ Play Game</button>
       </div>
-
-      <div id="player-cards-area" class="player-cards-area"></div>
-    </section>
-
-    <div id="winner-modal" class="modal-backdrop hidden">
-      <div class="modal-card">
-        <div class="winner-badge">1 አሸናፊ</div>
-        <h2 id="winner-name" class="winner-name">Winner</h2>
-        <div class="prize-box">
-          <span>TOTAL PRIZE POOL</span>
-          <strong id="winner-prize">0 ETB</strong>
-        </div>
-        <div id="winner-card-preview" class="winner-card-preview"></div>
-        <div class="next-round-bar">
-          NEXT ROUND: <span id="next-round-timer">15s</span>
-        </div>
+      <div class="dash-row secondary-row">
+        <button type="button" id="bot-balance-btn" class="dash-btn secondary-btn" data-key="btn_balance">💰 Balance</button>
+        <button type="button" id="bot-deposit-btn" class="dash-btn secondary-btn" data-key="btn_deposit">➕ Deposit</button>
+        <button type="button" id="bot-withdraw-btn" class="dash-btn secondary-btn" data-key="btn_withdraw">💸 Withdraw</button>
+      </div>
+      <div class="dash-row menu-row">
+        <!-- Invite ሲነካ openInviteModal() እንዲጠራ ተደርጓል -->
+        <button type="button" class="dash-btn menu-btn" onclick="openInviteModal()">👥 <span data-key="menu_invite">Invite</span></button>
+        <button type="button" class="dash-btn menu-btn" onclick="triggerMenu('group')">💬 <span data-key="menu_group">Group</span></button>
+        <button type="button" class="dash-btn menu-btn" onclick="triggerMenu('story')">📖 <span data-key="menu_story">Story</span></button>
+        <button type="button" class="dash-btn menu-btn" onclick="triggerMenu('howtoplay')">❓ <span data-key="menu_howtoplay">How to Play</span></button>
+        <button type="button" class="dash-btn menu-btn" onclick="triggerMenu('sendcredit')">🎁 <span data-key="menu_sendcredit">Send Credit</span></button>
+        <button type="button" class="dash-btn menu-btn lang-btn" onclick="cycleLanguage()">🌐 <span id="lang-name-display">አማርኛ</span></button>
       </div>
     </div>
   </div>
 
-  <script src="script.js"></script>
+  <!-- Invite Modal (የቴሌግራም እና ዋትስአፕ ማጋሪያ ገጽ) -->
+  <div id="invite-modal" class="invite-modal-overlay hidden-phase">
+    <div class="invite-modal-card">
+      <h3>ጓደኞችዎን ይጋብዙ 🎉</h3>
+      <p>Fikat Bingoን አብረን እንጫወት! ከታች ባሉት አማራጮች ሊንኩን ለጓደኞችዎ ይላኩ።</p>
+      
+      <div class="share-icons-row">
+        <!-- Telegram Share Button -->
+        <a id="tg-share-link" href="#" target="_blank" class="share-app-btn tg-share-btn">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.2-.08-.06-.19-.04-.27-.02-.12.02-1.96 1.25-5.54 3.69-.52.36-1 .53-1.42.52-.47-.01-1.37-.26-2.03-.48-.82-.27-1.47-.42-1.42-.88.03-.24.37-.49 1.02-.75 3.99-1.73 6.65-2.87 7.98-3.43 3.8-1.58 4.59-1.85 5.1-1.86.11 0 .37.03.54.17.14.12.18.28.2.45-.02.07-.02.13-.03.21z"/>
+          </svg>
+          <span>Telegram</span>
+        </a>
+
+        <!-- WhatsApp Share Button -->
+        <a id="wa-share-link" href="#" target="_blank" class="share-app-btn wa-share-btn">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2zm5.82 14.01c-.24.68-1.41 1.3-1.96 1.38-.51.07-1.15.1-1.86-.12-.43-.14-.99-.33-1.7-.64-2.98-1.29-4.93-4.3-5.08-4.5-.15-.2-1.21-1.61-1.21-3.07 0-1.46.77-2.18 1.04-2.48.27-.3.59-.37.79-.37.2 0 .4 0 .57.01.18.01.43-.07.67.51.24.59.83 2.03.9 2.18.07.15.12.32.02.52-.1.2-.15.32-.3.49-.15.17-.31.38-.45.51-.15.15-.3.31-.13.61.17.3.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.36 1.46.3.15.47.12.65-.07.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.73.82 2.03.97.3.15.5.22.57.35.07.12.07.72-.17 1.4z"/>
+          </svg>
+          <span>WhatsApp</span>
+        </a>
+      </div>
+
+      <button type="button" class="close-invite-btn" onclick="closeInviteModal()">ዝጋ (Close)</button>
+    </div>
+  </div>
+
+  <!-- PHASE 2: Card Buying View -->
+  <div id="buying-view" class="selection-container hidden-phase">
+    <div class="selection-header-row">
+      <span><span data-key="select_cards">ካርድ ይምረጡ</span> (<span data-key="stake_label">መደብ</span>: <strong id="active-room-label">10 ETB</strong>)</span>
+      <button type="button" id="back-to-bot-btn" class="mini-back-btn" data-key="btn_back">ተመለስ</button>
+    </div>
+
+    <div id="selection-grid" class="selection-grid"></div>
+
+    <div class="slots-container">
+      <div class="slots-grid">
+        <div id="slot-1" class="slot-box empty">+ SLOT 1<br>EMPTY</div>
+        <div id="slot-2" class="slot-box empty">+ SLOT 2<br>EMPTY</div>
+      </div>
+      <button type="button" id="join-game-btn" class="join-btn" data-key="btn_join">ጨዋታ ይግቡ (JOIN)</button>
+    </div>
+  </div>
+
+  <!-- PHASE 3: Active Calling Game View -->
+  <div id="calling-view" class="calling-view hidden-phase">
+    <div class="calling-stats-bar">
+      <div class="stat-pill derash-pill"><span class="stat-lbl" data-key="stat_derash">DERASH</span> <span id="prize-display" class="stat-val">0 ETB</span></div>
+      <div class="stat-pill"><span class="stat-lbl" data-key="stat_balls">BALLS</span> <span id="balls-count" class="stat-val">0/75</span></div>
+      <div class="stat-pill"><span class="stat-lbl" data-key="stat_players">PLAYERS</span> <span id="calling-players-count" class="stat-val">0</span></div>
+    </div>
+
+    <div class="calling-main-split">
+      <div id="master-board" class="master-board"></div>
+
+      <div class="calling-right-col">
+        <div class="master-ball-display">
+          <div class="caller-label" data-key="calling_number_label">የሚጠራ ቁጥር</div>
+          <div id="current-call-ball" class="current-call-ball">--</div>
+          <div id="recent-calls" class="recent-calls"></div>
+        </div>
+        <div id="player-cards-area" class="player-cards-area"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Winner Modal -->
+  <div id="winner-modal" class="winner-modal hidden-phase">
+    <div class="winner-content">
+      <h2 id="winner-name" data-key="winner_title">አሸናፊ</h2>
+      <div id="winner-prize" class="winner-prize-text"></div>
+      <div id="winner-card-preview" class="bingo-card-grid"></div>
+      <div class="next-round-text"><span data-key="next_round_text">ቀጣይ ዙር በ</span> <span id="next-round-timer">10</span> <span data-key="seconds_text">ሰከንድ ይጀምራል</span></div>
+    </div>
+  </div>
+</div>
+
+<script src="script.js"></script>
+<script>
+  function openInviteModal() {
+    const shareUrl = "https://t.me/FikatBingoBot";
+    const shareText = "Fikat Bingoን ተቀላቀሉና አብረን እንጫወት!";
+
+    const encodedUrl = encodeURIComponent(shareUrl);
+    const encodedText = encodeURIComponent(shareText);
+
+document.getElementById("tg-share-link").href = `https://t.me/share/url?url=${encodedUrl}&text=${encodedText}`;
+document.getElementById("wa-share-link").href = `https://api.whatsapp.com/send?text=${encodedText}%20${encodedUrl}`; 
+
+    document.getElementById("invite-modal").classList.remove("hidden-phase");
+  }
+
+  function closeInviteModal() {
+    document.getElementById("invite-modal").classList.add("hidden-phase");
+  }
+</script>
 </body>
 </html>
