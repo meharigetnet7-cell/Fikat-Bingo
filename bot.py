@@ -478,29 +478,7 @@ async def lock_vip_command(message: types.Message):
     await message.answer(msg)
 
 
-@dp.message(Command("start"))
-async def send_welcome(message: types.Message):
-    user_id = message.from_user.id
-    referrer_id = None
-    parts = message.text.split()
-    if len(parts) > 1 and parts[1].isdigit():
-        candidate = int(parts[1])
-        if candidate != user_id and user_exists(candidate):
-            referrer_id = candidate
 
-    upsert_user(
-        user_id,
-        message.from_user.username or "",
-        default_points=0.0,
-        referrer=referrer_id,
-    )
-
-    # ቀድሞ የነበረውን የታችኛው የነጭ አዝራር ኪቦርድ በ ReplyKeyboardRemove ያጠፋል
-    await message.answer("እንኳን ወደ ጎቢንጎ (Fikat Bingo) በደህና መጡ! 🎨", reply_markup=ReplyKeyboardRemove())
-    await message.answer(
-        "ጨዋታውን ለመጀመር ከታች ያለውን የሚኒ አፕ አዝራር ይጫኑ፡",
-        reply_markup=get_mini_app_keyboard(user_id),
-    )
 
 
 @dp.message(Command("menu"))
