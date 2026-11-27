@@ -713,3 +713,7 @@ if __name__ == "__main__":
         asyncio.run(main())
     except (KeyboardInterrupt, SystemExit):
         logging.info("Bot stopped")
+        if __name__ == "__main__":
+         import os
+    port = int(os.environ.get('PORT', 3000))
+    print(f"Bot is running on port {3000}")
