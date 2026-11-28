@@ -11,18 +11,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import (
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    WebAppInfo,
-)
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-API_TOKEN = "9160447893:AAGEOVa1nOOoQ-oaFrPD5PxXYaEqY334F7s"
+API_TOKEN = os.getenv("BOT_TOKEN") or "9160447893:AAGEOVa1nOOoQ-oaFrPD5PxXYaEqY334F7s"
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 DB_NAME = "bot_database.db"
-MINI_APP_URL = (
-    "https://6b08192cbc09b0e91cf717ac--clever-pasca-e42fb5.netlify.app/"
-)
 TELEBIRR_NUMBER = "0932596607"
 
 logging.basicConfig(level=logging.INFO)
@@ -49,21 +42,6 @@ bot = Bot(token=API_TOKEN) if API_TOKEN else None
 dp = Dispatcher(storage=MemoryStorage())
 
 
-def get_mini_app_keyboard(user_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="🎮 ሚኒ አፕ ክፈት (Mini App)",
-                    web_app=WebAppInfo(
-                        url=f"{MINI_APP_URL}?user_id={user_id}"
-                    ),
-                )
-            ]
-        ]
-    )
-
-
 def get_connection():
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
@@ -82,6 +60,11 @@ def init_db():
         referrer INTEGER
     )
     """)
+
+    cursor.execute("PRAGMA table_info(users)")
+    columns = [col["name"] for col in cursor.fetchall()]
+    if "referrer" not in columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN referrer INTEGER")
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS vip_cards (
@@ -528,18 +511,23 @@ async def start_command(message: types.Message):
     upsert_user(user_id, username=username, referrer=referrer)
     await message.answer(
         "እንኳን ወደ ቢንጎ ቦት በደህና መጡ!\n"
-        "ለመጀመር /menu ወይም /deposit ይጠቀሙ።",
-        reply_markup=get_mini_app_keyboard(user_id),
+        "ለመጀመር /play፣ /balance ወይም /deposit ይጠቀሙ።"
     )
 
 
 @dp.message(Command("menu"))
-async def show_mini_app_button(message: types.Message):
+async def show_menu(message: types.Message):
     user_id = message.from_user.id
     upsert_user(user_id, message.from_user.username or "")
     await message.answer(
-        "ሚኒ አፑን ለመክፈት ከታች ያለውን አዝራር ይጫኑ፡",
-        reply_markup=get_mini_app_keyboard(user_id),
+        "ዋና ትዕዛዞች፡\n"
+        "• /play — ጨዋታ መጀመር\n"
+        "• /balance — ባላንስ ማየት\n"
+        "• /deposit — ሂሳብ መሙላት\n"
+        "• /withdraw — ገንዘብ ማውጣት\n"
+        "• /lock <ቁጥር> — VIP ካርቴላ መቆለፍ\n"
+        "• /history — የግብይት ታሪክ\n"
+        "• /invite — ጓደኛ መጋበዝ"
     )
 
 
@@ -659,8 +647,7 @@ async def handle_text_and_sms(message: types.Message):
         return
 
     await message.answer(
-        "ሚኒ አፑን ለመክፈት ከታች ያለውን አዝራር ይጫኑ (ወይም የቴሌብር SMS ይላኩ)፡",
-        reply_markup=get_mini_app_keyboard(user_id),
+        "እባክዎ የቴሌብር/ባንክ SMS ይላኩ ወይም /play፣ /balance፣ /deposit ይጠቀሙ።"
     )
 
 
@@ -688,9 +675,7 @@ async def play_bingo(message: types.Message):
     )
 
     await message.answer(
-        f"ጨዋታው ተጀምሯል! አሸንፈዋል! {win_amount:.2f} ብር አግኝተዋል።\n"
-        "ለካርቴላ ምርጫ እና ጨዋታ ከታች ያለውን ሚኒ አፕ ይክፈቱ፡",
-        reply_markup=get_mini_app_keyboard(user_id),
+        f"ጨዋታው ተጀምሯል! አሸንፈዋል! {win_amount:.2f} ብር አግኝተዋል።"
     )
 
     referrer_id = get_referrer(user_id)
@@ -742,13 +727,11 @@ async def how_to_play(message: types.Message):
     instructions = (
         "የጨዋታው ህጎች:\n"
         "1. መጀመሪያ የቴሌብር/ባንክ SMS መልእክት ኮፒ አድርገው በመላክ ሂሳብ ይሙሉ።\n"
-        "2. ከታች ያለውን ሚኒ አፕ አዝራር በመጫን ጨዋታውን ይጀምሩ።\n"
+        "2. /play በመጠቀም ጨዋታውን ይጀምሩ።\n"
         "3. ለ50 ብር VIP ጨዋታ /lock <ቁጥር> በመጠቀም እስከ 2 ካርቴላ መቆለፍ ይችላሉ።\n\n"
         "ማሳሰቢያ፡ የጋበዙት ሰው ሲያሸንፍ 5% የሽልማት ድርሻ ያገኛሉ።"
     )
-    await message.answer(
-        instructions, reply_markup=get_mini_app_keyboard(message.from_user.id)
-    )
+    await message.answer(instructions)
 
 
 @dp.message(Command("history"))
@@ -776,6 +759,7 @@ async def main():
         return
     init_db()
     await bot.delete_webhook(drop_pending_updates=True)
+    await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
