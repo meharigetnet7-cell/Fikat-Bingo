@@ -5,9 +5,7 @@ import os
 import re
 import sqlite3
 from datetime import datetime
-@app.get("/")
-async def read_index():
-    return FileResponse("index.html")
+
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
@@ -24,6 +22,9 @@ logging.basicConfig(level=logging.INFO)
 bot = Bot(token=API_TOKEN) if API_TOKEN else None
 dp = Dispatcher(storage=MemoryStorage())
 app = FastAPI()
+@app.get("/")
+async def read_index():
+    return FileResponse("index.html")
 _bot_task: asyncio.Task | None = None
 
 
