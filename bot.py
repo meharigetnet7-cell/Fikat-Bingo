@@ -17,7 +17,7 @@ from aiogram.types import (
     WebAppInfo,
 )
 
-API_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+API_TOKEN ='9160447893:AAFxET_FhSPdRqcy4SSM1r9wQKIiwJ4L0_E'
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 DB_NAME = "bot_database.db"
 MINI_APP_URL = (
@@ -776,7 +776,6 @@ async def main():
         return
     init_db()
     await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
