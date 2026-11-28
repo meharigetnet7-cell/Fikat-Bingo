@@ -17,7 +17,7 @@ def init_db():
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY,
         username TEXT,
-        points REAL DEFAULT 0.0
+        points REAL DEFAULT 0.0,referrer INTEGER
     )
     """)
 
