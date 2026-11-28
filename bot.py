@@ -1,10 +1,13 @@
+from fastapi.responses import FileResponse
 import asyncio
 import logging
 import os
 import re
 import sqlite3
 from datetime import datetime
-
+@app.get("/")
+async def read_index():
+    return FileResponse("index.html")
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
