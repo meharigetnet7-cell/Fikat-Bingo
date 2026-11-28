@@ -3,23 +3,32 @@ from datetime import datetime
 
 DB_NAME = "bot_database.db"
 
+
 def get_connection():
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
     return conn
 
+
 def init_db():
     conn = get_connection()
     cursor = conn.cursor()
 
-    # Users table for balance management
+    # Users table for balance management and referrals
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY,
         username TEXT,
-        points REAL DEFAULT 0.0,referrer INTEGER
+        points REAL DEFAULT 0.0,
+        referrer INTEGER
     )
     """)
+
+    # Ensure 'referrer' column exists even if 'users' table was created earlier
+    cursor.execute("PRAGMA table_info(users)")
+    columns = [col["name"] for col in cursor.fetchall()]
+    if "referrer" not in columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN referrer INTEGER")
 
     # VIP 50 ETB locked cards table (cards 1 to 1250)
     cursor.execute("""
@@ -37,17 +46,25 @@ def init_db():
     conn.commit()
     conn.close()
 
-def upsert_user(user_id: int, username: str = "", default_points: float = 0.0):
+
+def upsert_user(
+    user_id: int,
+    username: str = "",
+    default_points: float = 0.0,
+    referrer: int | None = None,
+):
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("""
-    INSERT INTO users (id, username, points)
-    VALUES (?, ?, ?)
+    INSERT INTO users (id, username, points, referrer)
+    VALUES (?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
-        username = COALESCE(NULLIF(excluded.username, ''), users.username)
-    """, (user_id, username, default_points))
+        username = COALESCE(NULLIF(excluded.username, ''), users.username),
+        referrer = COALESCE(users.referrer, excluded.referrer)
+    """, (user_id, username, default_points, referrer))
     conn.commit()
     conn.close()
+
 
 def get_user_balance(user_id: int) -> float:
     conn = get_connection()
@@ -56,6 +73,7 @@ def get_user_balance(user_id: int) -> float:
     row = cursor.fetchone()
     conn.close()
     return float(row["points"]) if row else 0.0
+
 
 def update_user_balance(user_id: int, delta: float) -> bool:
     conn = get_connection()
@@ -76,6 +94,7 @@ def update_user_balance(user_id: int, delta: float) -> bool:
     conn.close()
     return True
 
+
 def is_vip_game_time(now: datetime | None = None) -> bool:
     """
     VIP 50 ETB play schedule:
@@ -84,6 +103,7 @@ def is_vip_game_time(now: datetime | None = None) -> bool:
     """
     current = now or datetime.now()
     return current.weekday() in (4, 5, 6) and current.hour >= 16
+
 
 def get_locked_vip_cards(stake: int = 50) -> list[int]:
     conn = get_connection()
@@ -97,7 +117,10 @@ def get_locked_vip_cards(stake: int = 50) -> list[int]:
     conn.close()
     return [int(r["card_number"]) for r in rows]
 
-def reserve_and_lock_vip_cards(user_id: int, card_numbers: list[int], stake: int = 50) -> tuple[bool, str]:
+
+def reserve_and_lock_vip_cards(
+    user_id: int, card_numbers: list[int], stake: int = 50
+) -> tuple[bool, str]:
     max_card = 1250 if stake >= 50 else 600
     if not card_numbers or len(card_numbers) > 2:
         return False, "ከ1 እስከ 2 ካርቴላ ብቻ መምረጥ ይችላሉ።"
@@ -121,24 +144,30 @@ def reserve_and_lock_vip_cards(user_id: int, card_numbers: list[int], stake: int
             return False, "በቂ ባላንስ የለዎትም።"
 
         placeholders = ",".join("?" for _ in card_numbers)
-        cursor.execute(f"""
+        cursor.execute(
+            f"""
         SELECT card_number FROM vip_cards
         WHERE stake = ? AND is_locked = 1 AND card_number IN ({placeholders})
-        """, (stake, *card_numbers))
+        """,
+            (stake, *card_numbers),
+        )
         taken = [int(r["card_number"]) for r in cursor.fetchall()]
         if taken:
             return False, f"እነዚህ ካርቴላዎች ቀድሞ ተይዘዋል/ተቆልፈዋል: {taken}"
 
         cursor.execute(
             "UPDATE users SET points = points - ? WHERE id = ?",
-            (total_cost, user_id)
+            (total_cost, user_id),
         )
         now_str = datetime.now().isoformat()
         for num in card_numbers:
-            cursor.execute("""
+            cursor.execute(
+                """
             INSERT INTO vip_cards (stake, card_number, user_id, is_locked, reserved_at)
             VALUES (?, ?, ?, 1, ?)
-            """, (stake, num, user_id, now_str))
+            """,
+                (stake, num, user_id, now_str),
+            )
 
         conn.commit()
         return True, "ካርቴላዎት በተሳካ ሁኔታ ተይዞ ተቆልፏል።"
@@ -148,6 +177,7 @@ def reserve_and_lock_vip_cards(user_id: int, card_numbers: list[int], stake: int
     finally:
         conn.close()
 
+
 def reset_vip_round(stake: int = 50):
     """Call after a VIP round finishes to unlock cards for the next round."""
     conn = get_connection()
@@ -156,6 +186,7 @@ def reset_vip_round(stake: int = 50):
     conn.commit()
     conn.close()
 
-if __name__ == "__main__":
+
+if __name__ == "_main_":
     init_db()
     print("Database initialized successfully with locking mechanisms.")
