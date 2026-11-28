@@ -1,3 +1,4 @@
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 import asyncio
 import logging
@@ -22,6 +23,7 @@ logging.basicConfig(level=logging.INFO)
 bot = Bot(token=API_TOKEN) if API_TOKEN else None
 dp = Dispatcher(storage=MemoryStorage())
 app = FastAPI()
+app.mount("/static", StaticFiles(directory="."), name="static")
 @app.get("/")
 async def read_index():
     return FileResponse("index.html")
