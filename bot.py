@@ -3,43 +3,25 @@ import logging
 import os
 import re
 import sqlite3
-import threading
-import time
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from fastapi import FastAPI
 
-API_TOKEN = os.getenv("BOT_TOKEN") or "9160447893:AAGEOVa1nOOoQ-oaFrPD5PxXYaEqY334F7s"
+API_TOKEN = os.getenv("BOT_TOKEN") or "9160447893:AAEhYcew8s2Mh002C74oo6bkVyMAD3x3Dro"
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 DB_NAME = "bot_database.db"
 TELEBIRR_NUMBER = "0932596607"
 
 logging.basicConfig(level=logging.INFO)
 
-
-class HealthHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"OK")
-
-    def log_message(self, format, *args):
-        pass
-
-
-def start_health_server():
-    port = int(os.environ.get("PORT", 3000))
-    server = HTTPServer(("0.0.0.0", port), HealthHandler)
-    logging.info(f"Health server listening on port {port}")
-    server.serve_forever()
-
-
 bot = Bot(token=API_TOKEN) if API_TOKEN else None
 dp = Dispatcher(storage=MemoryStorage())
+app = FastAPI()
+_bot_task: asyncio.Task | None = None
 
 
 def get_connection():
@@ -319,6 +301,33 @@ def is_valid_payment_sms(text: str) -> bool:
 
 def is_admin(user_id: int) -> bool:
     return user_id == ADMIN_ID
+@app.get("/health")
+async def health_check():
+    return {"status": "ok"}
+
+
+@app.on_event("startup")
+async def on_startup():
+    global _bot_task
+    init_db()
+    if bot:
+        await bot.delete_webhook(drop_pending_updates=True)
+        _bot_task = asyncio.create_task(dp.start_polling(bot))
+    else:
+        logging.error("Bot could not be initialized due to missing token.")
+
+
+@app.on_event("shutdown")
+async def on_shutdown():
+    global _bot_task
+    if _bot_task:
+        _bot_task.cancel()
+        try:
+            await _bot_task
+        except asyncio.CancelledError:
+            pass
+    if bot:
+        await bot.session.close()
 
 
 @dp.message(Command("admin"))
@@ -753,25 +762,12 @@ async def show_history(message: types.Message):
         await message.answer(f"የግብይት ታሪክዎ:\n{history_text}")
 
 
-async def main():
-    if not bot:
-        logging.error("Bot could not be initialized due to missing token.")
-        return
-    init_db()
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
-
-
 if __name__ == "__main__":
-    threading.Thread(target=start_health_server, daemon=True).start()
-    if not API_TOKEN:
-        logging.error(
-            "BOT_TOKEN is missing! Health server is running, but bot polling will not start."
-        )
-        while True:
-            time.sleep(60)
-    else:
-        try:
-            asyncio.run(main())
-        except (KeyboardInterrupt, SystemExit):
-            logging.info("Bot stopped")
+    import uvicorn
+
+    uvicorn.run(
+        "bot:app",
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 8000)),
+        reload=True,
+    )
