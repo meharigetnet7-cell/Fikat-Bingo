@@ -17,7 +17,7 @@ from aiogram.types import (
     WebAppInfo,
 )
 
-API_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+API_TOKEN = "9160447893:AAGEOVa1nOOoQ-oaFrPD5PxXYaEqY334F7s"
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 DB_NAME = "bot_database.db"
 MINI_APP_URL = (
