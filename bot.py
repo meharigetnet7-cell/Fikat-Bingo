@@ -4,6 +4,7 @@ import os
 import re
 import sqlite3
 import threading
+import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -19,13 +20,12 @@ from aiogram.types import (
 API_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 DB_NAME = "bot_database.db"
-MINI_APP_URL = "https://6b08192cbc09b0e91cf717ac--clever-pasca-e42fb5.netlify.app/"
+MINI_APP_URL = (
+    "https://6b08192cbc09b0e91cf717ac--clever-pasca-e42fb5.netlify.app/"
+)
 TELEBIRR_NUMBER = "0932596607"
 
 logging.basicConfig(level=logging.INFO)
-
-if not API_TOKEN:
-    raise ValueError("BOT_TOKEN environment variable is missing or empty.")
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -45,7 +45,7 @@ def start_health_server():
     server.serve_forever()
 
 
-bot = Bot(token=API_TOKEN)
+bot = Bot(token=API_TOKEN) if API_TOKEN else None
 dp = Dispatcher(storage=MemoryStorage())
 
 
@@ -55,7 +55,9 @@ def get_mini_app_keyboard(user_id: int) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(
                     text="🎮 ሚኒ አፕ ክፈት (Mini App)",
-                    web_app=WebAppInfo(url=f"{MINI_APP_URL}?user_id={user_id}"),
+                    web_app=WebAppInfo(
+                        url=f"{MINI_APP_URL}?user_id={user_id}"
+                    ),
                 )
             ]
         ]
@@ -181,7 +183,9 @@ def update_user_balance(user_id: int, delta: float) -> bool:
         conn.close()
         return False
 
-    cursor.execute("UPDATE users SET points = ? WHERE id = ?", (new_balance, user_id))
+    cursor.execute(
+        "UPDATE users SET points = ? WHERE id = ?", (new_balance, user_id)
+    )
     conn.commit()
     conn.close()
     return True
@@ -367,7 +371,9 @@ async def admin_list_users(message: types.Message):
         return
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, username, points FROM users ORDER BY id DESC LIMIT 30")
+    cursor.execute(
+        "SELECT id, username, points FROM users ORDER BY id DESC LIMIT 30"
+    )
     rows = cursor.fetchall()
     cursor.execute("SELECT COUNT(*) AS total FROM users")
     total_count = cursor.fetchone()["total"]
@@ -424,10 +430,11 @@ async def admin_add_balance(message: types.Message):
         f"✅ ለ {target_id} {amount:+.2f} ETB ተጨምሯል።\nአዲስ ባላንስ: {new_bal:.2f} ETB"
     )
     try:
-        await bot.send_message(
-            target_id,
-            f"💰 ወደ ሂሳብዎ {amount:+.2f} ETB ገብቷል። አዲስ ባላንስ: {new_bal:.2f} ETB",
-        )
+        if bot:
+            await bot.send_message(
+                target_id,
+                f"💰 ወደ ሂሳብዎ {amount:+.2f} ETB ገብቷል። አዲስ ባላንስ: {new_bal:.2f} ETB",
+            )
     except Exception as e:
         logging.error(f"Failed to notify user {target_id}: {e}")
 
@@ -464,7 +471,9 @@ async def admin_set_balance(message: types.Message):
     conn.close()
     add_history(target_id, f"Admin set balance: {amount:.2f} ETB")
 
-    await message.answer(f"✅ የ {target_id} ባላንስ ወደ {amount:.2f} ETB ተቀይሯል።")
+    await message.answer(
+        f"✅ የ {target_id} ባላንስ ወደ {amount:.2f} ETB ተቀይሯል።"
+    )
 
 
 @dp.message(Command("resetvip"))
@@ -472,7 +481,9 @@ async def admin_reset_vip(message: types.Message):
     if not is_admin(message.from_user.id):
         return
     reset_vip_round(50)
-    await message.answer("🔓 የ50 ብር VIP የተቆለፉ ካርቴላዎች ተከፍተዋል/ተጸድተዋል።")
+    await message.answer(
+        "🔓 የ50 ብር VIP የተቆለፉ ካርቴላዎች ተከፍተዋል/ተጸድተዋል።"
+    )
 
 
 @dp.message(Command("lock"))
@@ -489,7 +500,9 @@ async def lock_vip_command(message: types.Message):
         )
         return
 
-    raw_nums = [x.strip() for x in parts[1].replace(" ", "").split(",") if x.strip()]
+    raw_nums = [
+        x.strip() for x in parts[1].replace(" ", "").split(",") if x.strip()
+    ]
     if not all(x.isdigit() for x in raw_nums):
         await message.answer(
             "እባክዎ የካርቴላ ቁጥሮችን በቁጥር ብቻ ያስገቡ (ለምሳሌ /lock 5,18)።"
@@ -593,7 +606,9 @@ async def handle_text_and_sms(message: types.Message):
         normalized_sms = " ".join(text.lower().split())
         conn = get_connection()
         cursor = conn.cursor()
-        cursor.execute("SELECT 1 FROM used_sms WHERE sms_hash = ?", (normalized_sms,))
+        cursor.execute(
+            "SELECT 1 FROM used_sms WHERE sms_hash = ?", (normalized_sms,)
+        )
         already_used = cursor.fetchone() is not None
         if already_used:
             conn.close()
@@ -616,7 +631,11 @@ async def handle_text_and_sms(message: types.Message):
             )
             cursor.execute(
                 "INSERT INTO history (user_id, entry, created_at) VALUES (?, ?, ?)",
-                (user_id, f"Deposit: +{amount:.2f} ETB", datetime.now().isoformat()),
+                (
+                    user_id,
+                    f"Deposit: +{amount:.2f} ETB",
+                    datetime.now().isoformat(),
+                ),
             )
             conn.commit()
         finally:
@@ -628,12 +647,13 @@ async def handle_text_and_sms(message: types.Message):
             f"አዲስ ባላንስ: {new_bal:.2f} ETB"
         )
         try:
-            await bot.send_message(
-                ADMIN_ID,
-                f"🚨 አዲስ ክፍያ ገቢ ተደርጓል!\n"
-                f"ተጠቃሚ: @{message.from_user.username or 'N/A'} ({user_id})\n"
-                f"መጠን: {amount:.2f} ETB",
-            )
+            if bot:
+                await bot.send_message(
+                    ADMIN_ID,
+                    f"🚨 አዲስ ክፍያ ገቢ ተደርጓል!\n"
+                    f"ተጠቃሚ: @{message.from_user.username or 'N/A'} ({user_id})\n"
+                    f"መጠን: {amount:.2f} ETB",
+                )
         except Exception as e:
             logging.error(f"Failed to send admin notification: {e}")
         return
@@ -662,7 +682,10 @@ async def play_bingo(message: types.Message):
 
     update_user_balance(user_id, -bet_amount)
     update_user_balance(user_id, win_amount)
-    add_history(user_id, f"Played Bingo: Bet {bet_amount:.2f}, Won {win_amount:.2f} ETB")
+    add_history(
+        user_id,
+        f"Played Bingo: Bet {bet_amount:.2f}, Won {win_amount:.2f} ETB",
+    )
 
     await message.answer(
         f"ጨዋታው ተጀምሯል! አሸንፈዋል! {win_amount:.2f} ብር አግኝተዋል።\n"
@@ -679,10 +702,11 @@ async def play_bingo(message: types.Message):
             f"Referral commission: +{commission:.2f} ETB (win from @{message.from_user.username or user_id})",
         )
         try:
-            await bot.send_message(
-                referrer_id,
-                f"🎉 እንኳን ደስ አለዎት! የጋበዙት ሰው በማሸነፉ 5% ኮሚሽን ({commission:.2f} ብር) አግኝተዋል።",
-            )
+            if bot:
+                await bot.send_message(
+                    referrer_id,
+                    f"🎉 እንኳን ደስ አለዎት! የጋበዙት ሰው በማሸነፉ 5% ኮሚሽን ({commission:.2f} ብር) አግኝተዋል።",
+                )
         except Exception as e:
             logging.error(f"Failed to notify referrer: {e}")
 
@@ -693,19 +717,22 @@ async def withdraw_prompt(message: types.Message):
         "የመውጫ ጥያቄዎ ተቀብሏል። እባክዎ የሚላክለትን ስልክ ቁጥር እና መጠኑን ይላኩ።"
     )
     try:
-        await bot.send_message(
-            ADMIN_ID,
-            f"⚠️ የመውጫ ጥያቄ ከ ተጠቃሚ @{message.from_user.username or 'N/A'} ({message.from_user.id}) መጣ።",
-        )
+        if bot:
+            await bot.send_message(
+                ADMIN_ID,
+                f"⚠️ የመውጫ ጥያቄ ከ ተጠቃሚ @{message.from_user.username or 'N/A'} ({message.from_user.id}) መጣ።",
+            )
     except Exception as e:
         logging.error(f"Failed to send withdraw notification: {e}")
 
 
 @dp.message(Command("invite"))
 async def invite_friends(message: types.Message):
+    if not bot:
+        return
     bot_info = await bot.get_me()
     await message.answer(
-        f"ጓደኞችዎን በመጋበዝ ኮሚሽን ያግኙ! የእርስዎ መጋበዣ ሊንክ፡\n"
+        f"ጓደኞችዎን በመጋበዝ ኮሚሽን ያግኙ! የእርስዎ መጋበዣ ሊንክ:\n"
         f"https://t.me/{bot_info.username}?start={message.from_user.id}"
     )
 
@@ -719,7 +746,9 @@ async def how_to_play(message: types.Message):
         "3. ለ50 ብር VIP ጨዋታ /lock <ቁጥር> በመጠቀም እስከ 2 ካርቴላ መቆለፍ ይችላሉ።\n\n"
         "ማሳሰቢያ፡ የጋበዙት ሰው ሲያሸንፍ 5% የሽልማት ድርሻ ያገኛሉ።"
     )
-    await message.answer(instructions, reply_markup=get_mini_app_keyboard(message.from_user.id))
+    await message.answer(
+        instructions, reply_markup=get_mini_app_keyboard(message.from_user.id)
+    )
 
 
 @dp.message(Command("history"))
@@ -742,6 +771,9 @@ async def show_history(message: types.Message):
 
 
 async def main():
+    if not bot:
+        logging.error("Bot could not be initialized due to missing token.")
+        return
     init_db()
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
@@ -749,7 +781,14 @@ async def main():
 
 if __name__ == "__main__":
     threading.Thread(target=start_health_server, daemon=True).start()
-    try:
-        asyncio.run(main())
-    except (KeyboardInterrupt, SystemExit):
-        logging.info("Bot stopped")
+    if not API_TOKEN:
+        logging.error(
+            "BOT_TOKEN is missing! Health server is running, but bot polling will not start."
+        )
+        while True:
+            time.sleep(60)
+    else:
+        try:
+            asyncio.run(main())
+        except (KeyboardInterrupt, SystemExit):
+            logging.info("Bot stopped")
