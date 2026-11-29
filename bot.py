@@ -777,3 +777,59 @@ if __name__ == "__main__":
         port=int(os.environ.get("PORT", 3000)),
         reload=True,
     )
+from aiogram.filters import Command
+from database import add_balance, remove_balance
+
+ADMIN_ID = 533712814
+
+
+@dp.message(Command("addbalance"))
+async def add_balance_handler(message: types.Message):
+    if message.from_user.id != ADMIN_ID:
+        await message.answer("ይህንን ትዕዛዝ ለመጠቀም ፈቃድ የለህም።")
+        return
+
+    try:
+        parts = message.text.split()
+        if len(parts) < 3:
+            await message.answer("ትክክለኛ ቅርጸት: /addbalance <user_id> <amount>")
+            return
+
+        user_id = int(parts[1])
+        amount = float(parts[2])
+
+        success, msg, new_balance = add_balance(user_id, amount)
+        if success:
+            await message.answer(
+                f"ተጠቃሚ {user_id} ባላንስ ተጨምሯል። አዲሱ ባላንስ: {new_balance}"
+            )
+        else:
+            await message.answer(f"ክወና አልተሳካም: {msg}")
+    except Exception as e:
+        await message.answer(f"የተሳሳተ መረጃ ገብቷል: {e}")
+
+
+@dp.message(Command("removebalance"))
+async def remove_balance_handler(message: types.Message):
+    if message.from_user.id != ADMIN_ID:
+        await message.answer("ይህንን ትዕዛዝ ለመጠቀም ፈቃድ የለህም።")
+        return
+
+    try:
+        parts = message.text.split()
+        if len(parts) < 3:
+            await message.answer("ትክክለኛ ቅርጸት: /removebalance <user_id> <amount>")
+            return
+
+        user_id = int(parts[1])
+        amount = float(parts[2])
+
+        success, msg, new_balance = remove_balance(user_id, amount)
+        if success:
+            await message.answer(
+                f"ተጠቃሚ {user_id} ባላንስ ቀንሷል። አዲሱ ባላንስ: {new_balance}"
+            )
+        else:
+            await message.answer(f"ክወና አልተሳካም: {msg}")
+    except Exception as e:
+        await message.answer(f"የተሳሳተ መረጃ ገብቷል: {e}")
