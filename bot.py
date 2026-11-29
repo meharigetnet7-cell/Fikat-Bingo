@@ -526,7 +526,7 @@ async def start_command(message: types.Message):
     upsert_user(user_id, username=username, referrer=referrer)
     await message.answer(
         "እንኳን ወደ Fikat Bingo በደህና መጡ!\n"
-        "ለመጀመር open app ሚልውን ይጫኑ"
+        "ለመጀመር Open App ይጫኑ"
     )
 
 
