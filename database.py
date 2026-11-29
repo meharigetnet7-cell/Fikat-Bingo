@@ -95,6 +95,64 @@ def update_user_balance(user_id: int, delta: float) -> bool:
     return True
 
 
+def add_balance(user_id: int, amount: float) -> tuple[bool, str, float | None]:
+    """Add positive balance to a user's points for /addbalance."""
+    if amount <= 0:
+        return False, "የሚጨመረው መጠን ከ0 በላይ መሆን አለበት።", None
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT points FROM users WHERE id = ?", (user_id,))
+        row = cursor.fetchone()
+        if not row:
+            return False, "የተጠቃሚ መረጃ አልተገኘም።", None
+
+        new_balance = float(row["points"]) + float(amount)
+        cursor.execute(
+            "UPDATE users SET points = ? WHERE id = ?",
+            (new_balance, user_id),
+        )
+        conn.commit()
+        return True, "ባላንስ በተሳካ ሁኔታ ተጨምሯል።", new_balance
+    except Exception as e:
+        conn.rollback()
+        return False, f"ስህተት አጋጥሟል: {e}", None
+    finally:
+        conn.close()
+
+
+def remove_balance(user_id: int, amount: float) -> tuple[bool, str, float | None]:
+    """Deduct positive balance from a user's points for /removebalance without going below 0."""
+    if amount <= 0:
+        return False, "የሚቀነሰው መጠን ከ0 በላይ መሆን አለበት።", None
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT points FROM users WHERE id = ?", (user_id,))
+        row = cursor.fetchone()
+        if not row:
+            return False, "የተጠቃሚ መረጃ አልተገኘም።", None
+
+        current_balance = float(row["points"])
+        if current_balance < float(amount):
+            return False, "ተጠቃሚው በቂ ባላንስ የለውም።", current_balance
+
+        new_balance = current_balance - float(amount)
+        cursor.execute(
+            "UPDATE users SET points = ? WHERE id = ?",
+            (new_balance, user_id),
+        )
+        conn.commit()
+        return True, "ባላንስ በተሳካ ሁኔታ ተቀንሷል።", new_balance
+    except Exception as e:
+        conn.rollback()
+        return False, f"ስህተት አጋጥሟል: {e}", None
+    finally:
+        conn.close()
+
+
 def is_vip_game_time(now: datetime | None = None) -> bool:
     """
     VIP 50 ETB play schedule:
@@ -187,6 +245,6 @@ def reset_vip_round(stake: int = 50):
     conn.close()
 
 
-if __name__ == "_main_":
+if __name__ == "__main__":
     init_db()
     print("Database initialized successfully with locking mechanisms.")
