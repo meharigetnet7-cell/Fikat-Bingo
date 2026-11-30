@@ -111,7 +111,7 @@ document.addEventListener("DOMContentLoaded", function () {
     applyTranslations();
   };
 
-  let balance = 100.0;
+  let balance = 0.0;
   let currentStake = 10;
   const maxCardsPerRound = 2;
 
