@@ -23,6 +23,17 @@ def init_db():
         referrer INTEGER
     )
     """)
+    # Used SMS / transactions table to prevent duplicate balance additions
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS used_sms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tx_id TEXT NOT NULL UNIQUE,
+        sender TEXT,
+        amount REAL NOT NULL,
+        raw_message TEXT,
+        created_at TEXT NOT NULL
+    )
+    """)
 
     # Ensure 'referrer' column exists even if 'users' table was created earlier
     cursor.execute("PRAGMA table_info(users)")
