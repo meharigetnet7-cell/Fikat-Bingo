@@ -5,13 +5,14 @@ import logging
 import os
 import re
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from pydantic import BaseModel
 
 API_TOKEN = os.getenv("BOT_TOKEN") or "9160447893:AAEhYcew8s2Mh002C74oo6bkVyMAD3x3Dro"
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
@@ -23,18 +24,22 @@ logging.basicConfig(level=logging.INFO)
 bot = Bot(token=API_TOKEN) if API_TOKEN else None
 dp = Dispatcher(storage=MemoryStorage())
 app = FastAPI()
-app.mount("/static", StaticFiles(directory="."), name="static")
-@app.get("/")
-async def read_index():
-    return FileResponse("index.html")
-_bot_task: asyncio.Task | None = None
 
+app.mount("/static", StaticFiles(directory="."), name="static")
+
+processed_transactions = set()
+
+class PaymentPayload(BaseModel):
+    user_id: int
+    transaction_id: str
+    amount: float
+    phone_number: str
+    timestamp: str
 
 def get_connection():
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
     return conn
-
 
 def init_db():
     conn = get_connection()
@@ -88,7 +93,6 @@ def init_db():
     conn.commit()
     conn.close()
 
-
 def add_history(user_id: int, entry: str):
     conn = get_connection()
     cursor = conn.cursor()
@@ -98,7 +102,6 @@ def add_history(user_id: int, entry: str):
     )
     conn.commit()
     conn.close()
-
 
 def upsert_user(
     user_id: int,
@@ -121,7 +124,6 @@ def upsert_user(
     conn.commit()
     conn.close()
 
-
 def user_exists(user_id: int) -> bool:
     conn = get_connection()
     cursor = conn.cursor()
@@ -130,7 +132,6 @@ def user_exists(user_id: int) -> bool:
     conn.close()
     return row is not None
 
-
 def get_user_balance(user_id: int) -> float:
     conn = get_connection()
     cursor = conn.cursor()
@@ -138,7 +139,6 @@ def get_user_balance(user_id: int) -> float:
     row = cursor.fetchone()
     conn.close()
     return float(row["points"]) if row else 0.0
-
 
 def update_user_balance(user_id: int, delta: float) -> bool:
     conn = get_connection()
@@ -161,7 +161,6 @@ def update_user_balance(user_id: int, delta: float) -> bool:
     conn.close()
     return True
 
-
 def get_referrer(user_id: int) -> int | None:
     conn = get_connection()
     cursor = conn.cursor()
@@ -169,7 +168,6 @@ def get_referrer(user_id: int) -> int | None:
     row = cursor.fetchone()
     conn.close()
     return int(row["referrer"]) if row and row["referrer"] is not None else None
-
 
 def get_locked_vip_cards(stake: int = 50) -> list[int]:
     conn = get_connection()
@@ -185,7 +183,6 @@ def get_locked_vip_cards(stake: int = 50) -> list[int]:
     rows = cursor.fetchall()
     conn.close()
     return [int(r["card_number"]) for r in rows]
-
 
 def reserve_and_lock_vip_cards(
     user_id: int, card_numbers: list[int], stake: int = 50
@@ -255,14 +252,12 @@ def reserve_and_lock_vip_cards(
     finally:
         conn.close()
 
-
 def reset_vip_round(stake: int = 50):
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM vip_cards WHERE stake = ?", (stake,))
     conn.commit()
     conn.close()
-
 
 def extract_amount_from_sms(text: str) -> float | None:
     patterns = [
@@ -281,36 +276,90 @@ def extract_amount_from_sms(text: str) -> float | None:
                 continue
     return None
 
-
 def is_valid_payment_sms(text: str) -> bool:
     normalized = " ".join(text.strip().split())
     if len(normalized) < 20:
         return False
     keywords = [
-        "telebirr",
-        "ቴሌብር",
-        "transaction",
-        "ደረሰኝ",
-        "ተቀብለዋል",
-        "ተላከ",
-        "ብር",
-        "etb",
-        "birr",
-        "ኦቲፒ",
-        "አሐዱ",
+        "telebirr", "ቴሌብር", "transaction", "ደረሰኝ", "ተቀብለዋል",
+        "ተላከ", "ብር", "etb", "birr", "ኦቲፒ", "አሐዱ",
     ]
     lower = normalized.lower()
     has_keyword = any(k in lower for k in keywords)
     has_amount = extract_amount_from_sms(normalized) is not None
     return has_keyword and has_amount
 
-
 def is_admin(user_id: int) -> bool:
     return user_id == ADMIN_ID
+
+@app.get("/")
+async def read_index():
+    return FileResponse("index.html")
+
 @app.get("/health")
 async def health_check():
     return {"status": "ok"}
 
+@app.post("/verify-payment")
+async def verify_payment(payload: PaymentPayload):
+    if payload.transaction_id in processed_transactions:
+        raise HTTPException(status_code=400, detail="Transaction already processed.")
+
+    try:
+        payment_time = datetime.strptime(payload.timestamp, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid timestamp format.")
+
+    if datetime.now() - payment_time > timedelta(minutes=5):
+        raise HTTPException(status_code=400, detail="Transaction expired.")
+
+    if not user_exists(payload.user_id):
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("BEGIN TRANSACTION")
+        cursor.execute(
+            """
+            UPDATE users 
+            SET points = points + ? 
+            WHERE id = ?
+            """,
+            (payload.amount, payload.user_id)
+        )
+        cursor.execute(
+            """
+            INSERT INTO history (user_id, entry, created_at) 
+            VALUES (?, ?, ?)
+            """,
+            (
+                payload.user_id,
+                f"API Deposit: +{payload.amount:.2f} ETB (Tx: {payload.transaction_id})",
+                datetime.now().isoformat()
+            )
+        )
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {e}")
+    finally:
+        conn.close()
+
+    processed_transactions.add(payload.transaction_id)
+
+    new_bal = get_user_balance(payload.user_id)
+    try:
+        if bot:
+            await bot.send_message(
+                payload.user_id,
+                f"✅ ክፍያዎ በሲስተሙ ተረጋግጧል! {payload.amount:.2f} ETB ወደ ሂሳብዎ ገብቷል።\n"
+                f"አዲስ ባላንስ: {new_bal:.2f} ETB"
+            )
+    except Exception as e:
+        logging.error(f"Failed to notify user {payload.user_id}: {e}")
+
+    return {"status": "success", "message": "Payment verified and balance updated."}
 
 @app.on_event("startup")
 async def on_startup():
@@ -321,7 +370,6 @@ async def on_startup():
         _bot_task = asyncio.create_task(dp.start_polling(bot))
     else:
         logging.error("Bot could not be initialized due to missing token.")
-
 
 @app.on_event("shutdown")
 async def on_shutdown():
@@ -334,7 +382,6 @@ async def on_shutdown():
             pass
     if bot:
         await bot.session.close()
-
 
 @dp.message(Command("admin"))
 async def admin_panel(message: types.Message):
@@ -361,7 +408,6 @@ async def admin_panel(message: types.Message):
         "• /resetvip — የVIP ዙር ማጽዳት"
     )
     await message.answer(panel_text)
-
 
 @dp.message(Command("users"))
 async def admin_list_users(message: types.Message):
@@ -390,7 +436,6 @@ async def admin_list_users(message: types.Message):
         lines.append(f"\n... እና ሌሎች {total_count - 30} ተጠቃሚዎች")
 
     await message.answer("\n".join(lines))
-
 
 @dp.message(Command("addbal"))
 async def admin_add_balance(message: types.Message):
@@ -436,7 +481,6 @@ async def admin_add_balance(message: types.Message):
     except Exception as e:
         logging.error(f"Failed to notify user {target_id}: {e}")
 
-
 @dp.message(Command("setbal"))
 async def admin_set_balance(message: types.Message):
     if not is_admin(message.from_user.id):
@@ -473,7 +517,6 @@ async def admin_set_balance(message: types.Message):
         f"✅ የ {target_id} ባላንስ ወደ {amount:.2f} ETB ተቀይሯል።"
     )
 
-
 @dp.message(Command("resetvip"))
 async def admin_reset_vip(message: types.Message):
     if not is_admin(message.from_user.id):
@@ -482,7 +525,6 @@ async def admin_reset_vip(message: types.Message):
     await message.answer(
         "🔓 የ50 ብር VIP የተቆለፉ ካርቴላዎች ተከፍተዋል/ተጸድተዋል።"
     )
-
 
 @dp.message(Command("lock"))
 async def lock_vip_command(message: types.Message):
@@ -511,7 +553,6 @@ async def lock_vip_command(message: types.Message):
     ok, msg = reserve_and_lock_vip_cards(user_id, card_nums, stake=50)
     await message.answer(msg)
 
-
 @dp.message(Command("start"))
 async def start_command(message: types.Message):
     user_id = message.from_user.id
@@ -529,7 +570,6 @@ async def start_command(message: types.Message):
         "ለመጀመር Open App ይጫኑ"
     )
 
-
 @dp.message(Command("menu"))
 async def show_menu(message: types.Message):
     user_id = message.from_user.id
@@ -545,14 +585,12 @@ async def show_menu(message: types.Message):
         "• /invite — ጓደኛ መጋበዝ"
     )
 
-
 @dp.message(Command("balance"))
 async def check_balance(message: types.Message):
     user_id = message.from_user.id
     upsert_user(user_id, message.from_user.username or "")
     balance = get_user_balance(user_id)
     await message.answer(f"የአሁኑ ቀሪ ሂሳብዎ: {balance:.2f} ETB")
-
 
 @dp.message(Command("deposit"))
 async def deposit_prompt(message: types.Message):
@@ -575,7 +613,6 @@ async def deposit_prompt(message: types.Message):
     )
     await message.answer(deposit_text, reply_markup=deposit_menu)
 
-
 @dp.callback_query(F.data == "copy_number")
 async def send_telebirr_number(callback: types.CallbackQuery):
     await callback.message.answer(
@@ -583,14 +620,12 @@ async def send_telebirr_number(callback: types.CallbackQuery):
     )
     await callback.answer()
 
-
 @dp.message(F.photo)
 async def reject_photo_receipt(message: types.Message):
     await message.answer(
         "⚠️ የፎቶ/ስክሪንሾት ደረሰኝ አይቀበልም።\n"
         "እባክዎ ከቴሌብር ወይም ከባንክ በጽሁፍ (SMS) የመጣውን መልእክት ኮፒ አድርገው እዚህ ይላኩ።"
     )
-
 
 @dp.message(F.text & ~F.text.startswith("/"))
 async def handle_text_and_sms(message: types.Message):
@@ -665,7 +700,6 @@ async def handle_text_and_sms(message: types.Message):
         "እባክዎ የቴሌብር/ባንክ SMS ይላኩ ወይም /play፣ /balance፣ /deposit ይጠቀሙ።"
     )
 
-
 @dp.message(Command("play"))
 async def play_bingo(message: types.Message):
     user_id = message.from_user.id
@@ -710,7 +744,6 @@ async def play_bingo(message: types.Message):
         except Exception as e:
             logging.error(f"Failed to notify referrer: {e}")
 
-
 @dp.message(Command("withdraw"))
 async def withdraw_prompt(message: types.Message):
     await message.answer(
@@ -725,7 +758,6 @@ async def withdraw_prompt(message: types.Message):
     except Exception as e:
         logging.error(f"Failed to send withdraw notification: {e}")
 
-
 @dp.message(Command("invite"))
 async def invite_friends(message: types.Message):
     if not bot:
@@ -735,7 +767,6 @@ async def invite_friends(message: types.Message):
         f"ጓደኞችዎን በመጋበዝ ኮሚሽን ያግኙ! የእርስዎ መጋበዣ ሊንክ:\n"
         f"https://t.me/{bot_info.username}?start={message.from_user.id}"
     )
-
 
 @dp.message(Command("help"))
 async def how_to_play(message: types.Message):
@@ -747,7 +778,6 @@ async def how_to_play(message: types.Message):
         "ማሳሰቢያ፡ የጋበዙት ሰው ሲያሸንፍ 5% የሽልማት ድርሻ ያገኛሉ።"
     )
     await message.answer(instructions)
-
 
 @dp.message(Command("history"))
 async def show_history(message: types.Message):
@@ -767,69 +797,11 @@ async def show_history(message: types.Message):
         history_text = "\n".join(f"• {r['entry']}" for r in rows)
         await message.answer(f"የግብይት ታሪክዎ:\n{history_text}")
 
-
 if __name__ == "__main__":
     import uvicorn
-
     uvicorn.run(
         "bot:app",
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 3000)),
         reload=True,
     )
-from aiogram.filters import Command
-from database import add_balance, remove_balance
-
-ADMIN_ID = 533712814
-
-
-@dp.message(Command("addbalance"))
-async def add_balance_handler(message: types.Message):
-    if message.from_user.id != ADMIN_ID:
-        await message.answer("ይህንን ትዕዛዝ ለመጠቀም ፈቃድ የለህም።")
-        return
-
-    try:
-        parts = message.text.split()
-        if len(parts) < 3:
-            await message.answer("ትክክለኛ ቅርጸት: /addbalance <user_id> <amount>")
-            return
-
-        user_id = int(parts[1])
-        amount = float(parts[2])
-
-        success, msg, new_balance = add_balance(user_id, amount)
-        if success:
-            await message.answer(
-                f"ተጠቃሚ {user_id} ባላንስ ተጨምሯል። አዲሱ ባላንስ: {new_balance}"
-            )
-        else:
-            await message.answer(f"ክወና አልተሳካም: {msg}")
-    except Exception as e:
-        await message.answer(f"የተሳሳተ መረጃ ገብቷል: {e}")
-
-
-@dp.message(Command("removebalance"))
-async def remove_balance_handler(message: types.Message):
-    if message.from_user.id != ADMIN_ID:
-        await message.answer("ይህንን ትዕዛዝ ለመጠቀም ፈቃድ የለህም።")
-        return
-
-    try:
-        parts = message.text.split()
-        if len(parts) < 3:
-            await message.answer("ትክክለኛ ቅርጸት: /removebalance <user_id> <amount>")
-            return
-
-        user_id = int(parts[1])
-        amount = float(parts[2])
-
-        success, msg, new_balance = remove_balance(user_id, amount)
-        if success:
-            await message.answer(
-                f"ተጠቃሚ {user_id} ባላንስ ቀንሷል። አዲሱ ባላንስ: {new_balance}"
-            )
-        else:
-            await message.answer(f"ክወና አልተሳካም: {msg}")
-    except Exception as e:
-        await message.answer(f"የተሳሳተ መረጃ ገብቷል: {e}")
