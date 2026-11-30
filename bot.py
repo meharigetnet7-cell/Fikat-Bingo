@@ -14,7 +14,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
-API_TOKEN = os.getenv("BOT_TOKEN") or "9160447893:AAEhYcew8s2Mh002C74oo6bkVyMAD3x3Dro"
+API_TOKEN = os.getenv("BOT_TOKEN") or "9160447893:AAHxzjOauBuy29BtH1_JM9Lgh9mxXR4ddjI"
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 DB_NAME = "bot_database.db"
 TELEBIRR_NUMBER = "0932596607"
