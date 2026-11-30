@@ -105,13 +105,14 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
-  window.cycleLanguage = function() {
+  window.cycleLanguage = function () {
     currentLangIndex = (currentLangIndex + 1) % supportedLangs.length;
     currentLang = supportedLangs[currentLangIndex];
     applyTranslations();
   };
 
-  let balance = 0.0;
+  // መነሻ ባላንስ 0 ነው (ክፍያ ሲረጋገጥ ብቻ ነው የሚጨምረው)
+  let balance = 0;
   let currentStake = 10;
   const maxCardsPerRound = 2;
 
@@ -180,13 +181,13 @@ document.addEventListener("DOMContentLoaded", function () {
     if (statusBanner) statusBanner.classList.add("hidden-phase");
   }
 
-  window.triggerMenu = function(action) {
-    switch(action) {
+  window.triggerMenu = function (action) {
+    switch (action) {
       case 'invite':
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(WEBSITE_INVITE_URL).then(function() {
+          navigator.clipboard.writeText(WEBSITE_INVITE_URL).then(function () {
             showStatus("ሊንክ ኮፒ ተደርጓል: " + WEBSITE_INVITE_URL, true);
-          }, function() {
+          }, function () {
             showStatus("የመጋበዣ ሊንክ: " + WEBSITE_INVITE_URL, true);
           });
         } else {
@@ -280,12 +281,12 @@ document.addEventListener("DOMContentLoaded", function () {
     setTimeout(function () { copyAccBtn.textContent = "Copy"; }, 1800);
   });
 
-  mockTopupBtn.addEventListener("click", function () {
-    balance += 100;
-    updateHeaderBarUI();
-    depositPromptBox.classList.add("hidden-phase");
-    showStatus("+100 ETB added successfully!", true);
-  });
+  // የሙከራ ባላንስ መጨመር ተወግዷል፤ ክፍያ ሲረጋገጥ ብቻ ነው ባላንስ የሚጨምረው
+  if (mockTopupBtn) {
+    mockTopupBtn.addEventListener("click", function () {
+      showStatus("እባክዎ መጀመሪያ ገንዘብ ልከው ደረሰኝ/ክፍያ ያረጋግጡ።", false);
+    });
+  }
 
   document.querySelectorAll(".room-choice-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -343,7 +344,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function renderSlots() {
-    [slot1El, slot2El].forEach(function(el, idx) {
+    [slot1El, slot2El].forEach(function (el, idx) {
       const picked = selectedSlots[idx];
       if (picked) {
         el.className = "slot-box filled";
@@ -449,7 +450,7 @@ document.addEventListener("DOMContentLoaded", function () {
     joinGameBtn.disabled = true;
     joinGameBtn.textContent = "Registered ✓";
 
-    playerCards = selectedSlots.map(function(num) { return { cardNumber: num, grid: generateBingoCard(num) }; });
+    playerCards = selectedSlots.map(function (num) { return { cardNumber: num, grid: generateBingoCard(num) }; });
     updateHeaderBarUI();
     showStatus(selectedSlots.length + " card(s) registered successfully!", true);
   });
