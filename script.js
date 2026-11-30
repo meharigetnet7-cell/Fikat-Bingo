@@ -21,7 +21,7 @@ document.addEventListener("DOMContentLoaded", function () {
       "vip_badge": "VIP 👑", "time_label": "TIME", "balance_label": "BAL",
       "welcome_message": "እንኳን ወደ Fikat Bingo በደህና መጡ!",
       "insufficient_balance": "⚠️ በቂ ባላንስ የለዎትም! እባክዎ ባላንስ ይሙሉ።",
-      "copy_text": "Copy", "topup_text": "+100 ETB ሙላ",
+      "copy_text": "Copy",
       "select_stake": "መደብ ይምረጡ",
       "btn_play": "▶️ Play Game", "btn_balance": "💰 Balance",
       "btn_deposit": "➕ Deposit", "btn_withdraw": "💸 Withdraw",
@@ -38,7 +38,7 @@ document.addEventListener("DOMContentLoaded", function () {
       "vip_badge": "VIP 👑", "time_label": "YEROO", "balance_label": "QALQALLII",
       "welcome_message": "Fikat Bingo irratti nagaan dhuftan!",
       "insufficient_balance": "⚠️ Baasiin gahaa hin qabdu! Maallaqa guuti.",
-      "copy_text": "Copy", "topup_text": "+100 ETB guuti",
+      "copy_text": "Copy",
       "select_stake": "Filannoo filadhu",
       "btn_play": "▶️ Play Game", "btn_balance": "💰 Balance",
       "btn_deposit": "➕ Deposit", "btn_withdraw": "💸 Withdraw",
@@ -54,8 +54,8 @@ document.addEventListener("DOMContentLoaded", function () {
     "ti": {
       "vip_badge": "VIP 👑", "time_label": "ጊዜ", "balance_label": "ባላንስ",
       "welcome_message": "ናብ Fikat Bingo ብድሓን መጻኹም!",
-      "insufficient_balance": "⚠️ እኹል ባላንስ የብlኩምን! ሕጂ ባላንስ መልኡ።",
-      "copy_text": "Copy", "topup_text": "+100 ETB መልእ",
+      "insufficient_balance": "⚠️ እኹል ባላንስ የብልኩምን! ሕጂ ባላንስ መልኡ።",
+      "copy_text": "Copy",
       "select_stake": "ደረጃ ምረጹ",
       "btn_play": "▶️ Play Game", "btn_balance": "💰 Balance",
       "btn_deposit": "➕ Deposit", "btn_withdraw": "💸 Withdraw",
@@ -66,13 +66,13 @@ document.addEventListener("DOMContentLoaded", function () {
       "btn_join": "ናብ ጸወታ እተው",
       "stat_derash": "DERASH", "stat_balls": "BALLS", "stat_players": "PLAYERS",
       "calling_number_label": "ዝጽዋዕ ቁጽሪ",
-      "winner_title": "ተዓዋታይ", "next_round_text": "ቀጻلی ዙር ኣብ", "seconds_text": "ሰከንድ ይጅምር"
+      "winner_title": "ተዓዋታይ", "next_round_text": "ቀጻሊ ዙር ኣብ", "seconds_text": "ሰከንድ ይጅምር"
     },
     "en": {
       "vip_badge": "VIP 👑", "time_label": "TIME", "balance_label": "BALANCE",
       "welcome_message": "Welcome to Fikat Bingo!",
       "insufficient_balance": "⚠️ Insufficient balance! Please top up.",
-      "copy_text": "Copy", "topup_text": "+100 ETB Topup",
+      "copy_text": "Copy",
       "select_stake": "Select Stake",
       "btn_play": "▶️ Play Game", "btn_balance": "💰 Balance",
       "btn_deposit": "➕ Deposit", "btn_withdraw": "💸 Withdraw",
@@ -144,7 +144,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const botDepositBtn = document.getElementById("bot-deposit-btn");
   const botWithdrawBtn = document.getElementById("bot-withdraw-btn");
   const copyAccBtn = document.getElementById("copy-acc-btn");
-  const mockTopupBtn = document.getElementById("mock-topup-btn");
+  const copyCbeBtn = document.getElementById("copy-cbe-btn");
 
   const buyingView = document.getElementById("buying-view");
   const callingView = document.getElementById("calling-view");
@@ -274,27 +274,35 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
 
-  copyAccBtn.addEventListener("click", function () {
-    const accText = document.getElementById("deposit-acc-num").textContent;
-    if (navigator.clipboard) navigator.clipboard.writeText(accText);
-    copyAccBtn.textContent = "Copied ✓";
-    setTimeout(function () { copyAccBtn.textContent = "Copy"; }, 1800);
-  });
-
-  // የሙከራ ባላንስ መጨመር ተወግዷል፤ ክፍያ ሲረጋገጥ ብቻ ነው ባላንስ የሚጨምረው
-  if (mockTopupBtn) {
-    mockTopupBtn.addEventListener("click", function () {
-      showStatus("እባክዎ መጀመሪያ ገንዘብ ልከው ደረሰኝ/ክፍያ ያረጋግጡ።", false);
+  // የቴሌብር ኮፒ ቁልፍ
+  if (copyAccBtn) {
+    copyAccBtn.addEventListener("click", function () {
+      const accText = document.getElementById("deposit-acc-num").textContent;
+      if (navigator.clipboard) navigator.clipboard.writeText(accText);
+      copyAccBtn.textContent = "Copied ✓";
+      setTimeout(function () { copyAccBtn.textContent = "Copy"; }, 1800);
     });
   }
 
+  // የንግድ ባንክ (CBE) ኮፒ ቁልፍ
+  if (copyCbeBtn) {
+    copyCbeBtn.addEventListener("click", function () {
+      const cbeText = document.getElementById("deposit-cbe-num").textContent;
+      if (navigator.clipboard) navigator.clipboard.writeText(cbeText);
+      copyCbeBtn.textContent = "Copied ✓";
+      setTimeout(function () { copyCbeBtn.textContent = "Copy"; }, 1800);
+    });
+  }
+
+  // የመደብ ምርጫ (10 ብር ባላንስ ባይኖርም እንዲታይ ይገባል፣ 25 እና 50 ግን ባላንስ ይጠይቃሉ)
   document.querySelectorAll(".room-choice-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
       const chosenStake = parseInt(btn.getAttribute("data-stake"), 10);
-      if (balance < chosenStake) {
+
+      if (chosenStake > 10 && balance < chosenStake) {
         roomPopupMenu.classList.add("hidden-phase");
         depositPromptBox.classList.remove("hidden-phase");
-        showStatus("Insufficient balance for this stake!", false);
+        showStatus("በቂ ባላንስ የለዎትም! እባክዎ ባላንስ ይሙሉ።", false);
         return;
       }
 
@@ -367,6 +375,15 @@ document.addEventListener("DOMContentLoaded", function () {
         btn.textContent = String(numVal);
         btn.addEventListener("click", function () {
           if (hasJoinedRound) return;
+
+          // ባላንስ ከሌለ ካርድ መምረጥ አይችልም፤ ባላንስ እንዲሞላ ይጠየቃል
+          if (balance < currentStake) {
+            showBotInterface();
+            depositPromptBox.classList.remove("hidden-phase");
+            showStatus("ካርድ ለመምረጥ ባላንስ የለዎትም! እባክዎ ባላንስ ይሙሉ።", false);
+            return;
+          }
+
           const existsIndex = selectedSlots.indexOf(numVal);
           if (existsIndex !== -1) {
             selectedSlots.splice(existsIndex, 1);
@@ -378,6 +395,11 @@ document.addEventListener("DOMContentLoaded", function () {
             showStatus("Maximum " + maxCardsPerRound + " cards allowed.", false);
             return;
           }
+          if (balance < (selectedSlots.length + 1) * currentStake) {
+            showStatus("ለተጨማሪ ካርድ በቂ ባላንስ የለዎትም!", false);
+            return;
+          }
+
           selectedSlots.push(numVal);
           btn.classList.add("selected");
           hideStatus();
@@ -393,7 +415,8 @@ document.addEventListener("DOMContentLoaded", function () {
     clearInterval(callingInterval);
     clearInterval(nextRoundInterval);
 
-    if (balance < currentStake) {
+    // 25 እና 50 ብር ላይ ብቻ ባላንስ ካለቀ ወደ መነሻ ገጽ ይመልሳል (10 ብር ግን ለእይታ ክፍት ነው)
+    if (currentStake > 10 && balance < currentStake) {
       showBotInterface();
       depositPromptBox.classList.remove("hidden-phase");
       showStatus("Top up required for next round!", false);
@@ -439,6 +462,12 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   joinGameBtn.addEventListener("click", function () {
+    if (balance < currentStake) {
+      showBotInterface();
+      depositPromptBox.classList.remove("hidden-phase");
+      showStatus("በቂ ባላንስ የለዎትም! እባክዎ ባላንስ ይሙሉ።", false);
+      return;
+    }
     if (selectedSlots.length === 0) { showStatus("Please select at least 1 card.", false); return; }
     const totalCost = selectedSlots.length * currentStake;
     if (balance < totalCost) { showStatus("Insufficient balance for selected cards.", false); return; }
