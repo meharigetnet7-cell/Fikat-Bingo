@@ -9,7 +9,7 @@ import sqlite3
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,12 +17,17 @@ from pydantic import BaseModel
 
 API_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
+WEB_APP_URL = os.getenv("WEB_APP_URL", "https://fikat.app.aletcloud.com/")
 DB_NAME = "bot_database.db"
 TELEBIRR_NUMBER = "0932596607"
 CBE_ACCOUNT = "1000278191811"
 EXPIRY_MINUTES = 10
 MIN_DEPOSIT = 20.0
 MIN_WITHDRAWAL = 50.0
+
+WELCOME_TEXT = (
+    "እንኳን ወደ ፊካት ቢንጎ በደህና መጡ ጨዋታውን ለመጀመር ከታች play የሚለውን ይጫኑ"
+)
 
 logging.basicConfig(level=logging.INFO)
 
@@ -307,7 +312,8 @@ def extract_amount_from_sms(text: str) -> float | None:
 
 def extract_tx_reference(text: str) -> str | None:
     patterns = [
-        r"(?:transaction\s*(?:id|no|number)?|tx\s*(?:id|ref)?|ref(?:erence)?|ደረሰኝ\s*ቁጥር|መለያ)\s*[:#\-]?\s*([A-Za-z0-9]{6,25})",
+        r"(?:transaction\s*(?:id|no|number)?|tx\s*(?:id|ref)?|ref(?:erence)?|ደረሰኝ\s*ቁጥር|መለያ|የሂሳብ\s*እንቅስቃሴ\s*ቁጥርዎ)\s*[:#\-]?\s*([A-Za-z0-9]{6,25})",
+        r"transactioninfo\.ethiotelecom\.et/receipt/([A-Za-z0-9]{6,25})",
         r"\b([A-Z0-9]{8,20})\b",
     ]
     for pat in patterns:
@@ -362,6 +368,7 @@ def is_valid_payment_sms(text: str) -> tuple[bool, str]:
         "transaction",
         "ደረሰኝ",
         "ተቀብለዋል",
+        "ልከዋል",
         "ተላከ",
         "ብር",
         "etb",
@@ -382,7 +389,11 @@ def is_valid_payment_sms(text: str) -> tuple[bool, str]:
         return False, "account_mismatch"
 
     tx_time = extract_sms_timestamp(normalized)
-    if tx_time and (datetime.now() - tx_time) > timedelta(minutes=EXPIRY_MINUTES):
+    if tx_time is None:
+        return False, "missing_time"
+
+    age = datetime.now() - tx_time
+    if age < timedelta(seconds=0) or age > timedelta(minutes=EXPIRY_MINUTES):
         return False, "expired"
 
     return True, ""
@@ -412,7 +423,8 @@ async def verify_payment(payload: PaymentPayload):
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid timestamp format.")
 
-    if datetime.now() - payment_time > timedelta(minutes=EXPIRY_MINUTES):
+    age = datetime.now() - payment_time
+    if age < timedelta(seconds=0) or age > timedelta(minutes=EXPIRY_MINUTES):
         raise HTTPException(status_code=400, detail="Transaction expired (over 10 minutes).")
 
     if not user_exists(payload.user_id):
@@ -501,6 +513,30 @@ async def on_shutdown():
             pass
     if bot:
         await bot.session.close()
+
+
+@dp.message(Command("start"))
+async def start_command(message: types.Message):
+    user = message.from_user
+    if not user:
+        return
+
+    referrer_id: int | None = None
+    if message.text:
+        parts = message.text.split(maxsplit=1)
+        if len(parts) == 2 and parts[1].strip().isdigit():
+            candidate_ref = int(parts[1].strip())
+            if candidate_ref != user.id and user_exists(candidate_ref):
+                referrer_id = candidate_ref
+
+    upsert_user(user.id, user.username or "", referrer=referrer_id)
+
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="Play", web_app=WebAppInfo(url=WEB_APP_URL))]
+        ]
+    )
+    await message.answer(WELCOME_TEXT, reply_markup=keyboard)
 
 
 @dp.message(Command("admin"))
@@ -873,8 +909,7 @@ async def withdraw_prompt(message: types.Message):
             f"ገንዘብ ለማውጣት በሚከተለው መንገድ ይላኩ፡\n"
             f"/withdraw <መጠን> <ስልክ ወይም የባንክ አካውንት>\n"
             f"ምሳሌ፡ /withdraw 50 0912345678\n"
-            f"ዝቅተኛ የመውጫ መጠን፡ {MIN_WITHDRAWAL:.0f} ብር",
-            parse_mode="Markdown",
+            f"ዝቅተኛ የመውጫ መጠን፡ {MIN_WITHDRAWAL:.0f} ብር"
         )
         return
 
