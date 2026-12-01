@@ -28,7 +28,7 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory="."), name="static")
 
 processed_transactions = set()
-
+_bot_task: asyncio.Task | None = None
 class PaymentPayload(BaseModel):
     user_id: int
     transaction_id: str
@@ -803,5 +803,5 @@ if __name__ == "__main__":
         "bot:app",
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 3000)),
-        reload=True,
+        reload=False,
     )
