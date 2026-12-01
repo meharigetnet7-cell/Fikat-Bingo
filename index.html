@@ -7,6 +7,12 @@
   <link rel="stylesheet" href="/static/style.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
+    body,
+    .app-container {
+      background-color: #f8f9fa;
+      color: #111827;
+    }
+
     /* ለ Invite ገጽ ብቻ የሚሆን ዲዛይን */
     .invite-modal-overlay {
       position: fixed;
@@ -83,6 +89,12 @@
       font-size: 14px;
       cursor: pointer;
     }
+    .sms-instruction-note {
+      margin-top: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #b45309;
+    }
   </style>
 </head>
 <body>
@@ -112,6 +124,9 @@
           <span>CBE: <strong id="deposit-cbe-num">1000278191811</strong></span>
           <button type="button" id="copy-cbe-btn" class="copy-btn" data-key="copy_text">Copy</button>
         </div>
+        <p class="sms-instruction-note" data-key="sms_instruction">
+          የሜሴጅ ደረሰኝ በቦቱ ላይ ይላኩ።
+        </p>
       </div>
     </div>
 
