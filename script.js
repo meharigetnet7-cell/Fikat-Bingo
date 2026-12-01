@@ -14,13 +14,14 @@ document.addEventListener("DOMContentLoaded", function () {
   const BALL_COLORS = ["#2563eb", "#10b981", "#f59e0b", "#dc2626", "#9333ea"];
 
   const WEBSITE_INVITE_URL = "https://6b08192cbc09b0e91cf717ac--clever-pasca-e42fb5.netlify.app/";
+  const TELEGRAM_GROUP_URL = "https://t.me/FikatBingoGroup";
 
-  // Multi-Language Dictionary
   const TRANSLATIONS = {
     "am": {
       "vip_badge": "VIP 👑", "time_label": "TIME", "balance_label": "BAL",
       "welcome_message": "እንኳን ወደ Fikat Bingo በደህና መጡ!",
       "insufficient_balance": "⚠️ በቂ ባላንስ የለዎትም! እባክዎ ባላንስ ይሙሉ።",
+      "sms_instruction": "የሜሴጅ ደረሰኝ በቦቱ ላይ ይላኩ።",
       "copy_text": "Copy",
       "select_stake": "መደብ ይምረጡ",
       "btn_play": "▶️ Play Game", "btn_balance": "💰 Balance",
@@ -38,6 +39,7 @@ document.addEventListener("DOMContentLoaded", function () {
       "vip_badge": "VIP 👑", "time_label": "YEROO", "balance_label": "QALQALLII",
       "welcome_message": "Fikat Bingo irratti nagaan dhuftan!",
       "insufficient_balance": "⚠️ Baasiin gahaa hin qabdu! Maallaqa guuti.",
+      "sms_instruction": "Nagahee ergaa bot irratti ergaa.",
       "copy_text": "Copy",
       "select_stake": "Filannoo filadhu",
       "btn_play": "▶️ Play Game", "btn_balance": "💰 Balance",
@@ -45,6 +47,7 @@ document.addEventListener("DOMContentLoaded", function () {
       "menu_invite": "Invite", "menu_group": "Group", "menu_story": "Story",
       "menu_howtoplay": "How to Play", "menu_sendcredit": "Send Credit",
       "lang_display": "Oromoo",
+      "select_cards": "Kaardii filadhu",
       "select_cards": "Kaardii filadhu", "stake_label": "Gatii", "btn_back": "Duubatti",
       "btn_join": "Taphatti seeni",
       "stat_derash": "DERASH", "stat_balls": "BALLS", "stat_players": "PLAYERS",
@@ -55,6 +58,7 @@ document.addEventListener("DOMContentLoaded", function () {
       "vip_badge": "VIP 👑", "time_label": "ጊዜ", "balance_label": "ባላንስ",
       "welcome_message": "ናብ Fikat Bingo ብድሓን መጻኹም!",
       "insufficient_balance": "⚠️ እኹል ባላንስ የብልኩምን! ሕጂ ባላንስ መልኡ።",
+      "sms_instruction": "ናይ መልእኽቲ ደረሰኝ ኣብቲ ቦት ስደዱ.",
       "copy_text": "Copy",
       "select_stake": "ደረጃ ምረጹ",
       "btn_play": "▶️ Play Game", "btn_balance": "💰 Balance",
@@ -72,6 +76,7 @@ document.addEventListener("DOMContentLoaded", function () {
       "vip_badge": "VIP 👑", "time_label": "TIME", "balance_label": "BALANCE",
       "welcome_message": "Welcome to Fikat Bingo!",
       "insufficient_balance": "⚠️ Insufficient balance! Please top up.",
+      "sms_instruction": "Send the SMS receipt to the bot.",
       "copy_text": "Copy",
       "select_stake": "Select Stake",
       "btn_play": "▶️ Play Game", "btn_balance": "💰 Balance",
@@ -81,7 +86,8 @@ document.addEventListener("DOMContentLoaded", function () {
       "lang_display": "English",
       "select_cards": "Select Cards", "stake_label": "Stake", "btn_back": "Back",
       "btn_join": "JOIN GAME",
-      "stat_derash": "DERASH", "stat_balls": "BALLS", "stat_players": "PLAYERS",
+      "stat_derash": "DERASH",
+      "stat_balls": "BALLS", "stat_players": "PLAYERS",
       "calling_number_label": "Calling Number",
       "winner_title": "WINNER", "next_round_text": "Next round in", "seconds_text": "seconds"
     }
@@ -111,7 +117,6 @@ document.addEventListener("DOMContentLoaded", function () {
     applyTranslations();
   };
 
-  // መነሻ ባላንስ 0 ነው (ክፍያ ሲረጋገጥ ብቻ ነው የሚጨምረው)
   let balance = 0;
   let currentStake = 10;
   const maxCardsPerRound = 2;
@@ -181,6 +186,33 @@ document.addEventListener("DOMContentLoaded", function () {
     if (statusBanner) statusBanner.classList.add("hidden-phase");
   }
 
+  function getSenderUsername() {
+    if (
+      window.Telegram &&
+      window.Telegram.WebApp &&
+      window.Telegram.WebApp.initDataUnsafe &&
+      window.Telegram.WebApp.initDataUnsafe.user
+    ) {
+      const tgUser = window.Telegram.WebApp.initDataUnsafe.user;
+      if (tgUser.username) {
+        return "@" + tgUser.username.trim();
+      }
+      if (tgUser.first_name) {
+        return tgUser.first_name.trim();
+      }
+    }
+    return typeof userName !== "undefined" && userName ? userName : "UnknownSender";
+  }
+
+  function normalizeTelegramUsername(rawUsername) {
+    if (!rawUsername) return "";
+    let cleaned = rawUsername.trim();
+    if (!cleaned.startsWith("@")) {
+      cleaned = "@" + cleaned;
+    }
+    return cleaned;
+  }
+
   window.triggerMenu = function (action) {
     switch (action) {
       case 'invite':
@@ -194,11 +226,57 @@ document.addEventListener("DOMContentLoaded", function () {
           showStatus("የመጋበዣ ሊንክ: " + WEBSITE_INVITE_URL, true);
         }
         break;
-      case 'group': showStatus("Joining official community group...", true); break;
-      case 'story': showStatus("Loading latest winner stories...", true); break;
-      case 'howtoplay': showStatus("Displaying Bingo rules guide.", true); break;
-      case 'sendcredit': showStatus("Opening credit transfer dashboard.", true); break;
-      default: showStatus(action + " selected.", true);
+      case 'group':
+        if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.openTelegramLink) {
+          window.Telegram.WebApp.openTelegramLink(TELEGRAM_GROUP_URL);
+        } else {
+          window.open(TELEGRAM_GROUP_URL, "_blank");
+        }
+        showStatus("ወደ ግሩፕ በመሄድ ላይ...", true);
+        break;
+      case 'story':
+        showStatus("የአሸናፊዎች ታሪክ በመጫን ላይ...", true);
+        break;
+      case 'howtoplay':
+        showStatus("5 ቁጥሮች በአንድ መስመር (አግድም፣ ቋሚ ወይም ሰያፍ) ሲሞሉ BINGO ነው!", true);
+        break;
+      case 'sendcredit':
+        if (balance <= 0) {
+          depositPromptBox.classList.remove("hidden-phase");
+          showStatus("ክሬዲት ለመላክ በቂ ባላንስ የለዎትም! እባክዎ ባላንስ ይሙሉ።", false);
+          return;
+        }
+        const recipientInput = prompt("የተቀባይን የቴሌግራም ዩዘርኔም ያስገቡ (ለምሳሌ: @username):");
+        if (!recipientInput) return;
+        const recipient = normalizeTelegramUsername(recipientInput);
+        const sender = getSenderUsername();
+
+        if (recipient === "@" || recipient === "") {
+          showStatus("እባክዎ ትክክለኛ የቴሌግራም ዩዘርኔም ያስገቡ።", false);
+          return;
+        }
+        if (sender.toLowerCase() === recipient.toLowerCase()) {
+          showStatus("ለራስዎ ኮይን መላክ አይችሉም።", false);
+          return;
+        }
+
+        const amountStr = prompt("የሚልኩትን የኮይን መጠን ያስገቡ (ያለዎት ባላንስ: " + balance.toFixed(0) + " ETB):");
+        const amount = parseFloat(amountStr);
+        if (isNaN(amount) || amount <= 0) {
+          showStatus("ትክክለኛ የኮይን መጠን ያስገቡ።", false);
+          return;
+        }
+        if (amount > balance) {
+          showStatus("በቂ ባላንስ የለዎትም!", false);
+          return;
+        }
+
+        balance -= amount;
+        updateHeaderBarUI();
+        showStatus(amount.toFixed(0) + " የውስጥ ኮይን ወደ " + recipient + " ተላልፏል!", true);
+        break;
+      default:
+        showStatus(action + " selected.", true);
     }
   };
 
@@ -274,7 +352,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
 
-  // የቴሌብር ኮፒ ቁልፍ
   if (copyAccBtn) {
     copyAccBtn.addEventListener("click", function () {
       const accText = document.getElementById("deposit-acc-num").textContent;
@@ -284,7 +361,6 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // የንግድ ባንክ (CBE) ኮፒ ቁልፍ
   if (copyCbeBtn) {
     copyCbeBtn.addEventListener("click", function () {
       const cbeText = document.getElementById("deposit-cbe-num").textContent;
@@ -294,7 +370,6 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // የመደብ ምርጫ (10 ብር ባላንስ ባይኖርም እንዲታይ ይገባል፣ 25 እና 50 ግን ባላንስ ይጠይቃሉ)
   document.querySelectorAll(".room-choice-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
       const chosenStake = parseInt(btn.getAttribute("data-stake"), 10);
@@ -376,7 +451,6 @@ document.addEventListener("DOMContentLoaded", function () {
         btn.addEventListener("click", function () {
           if (hasJoinedRound) return;
 
-          // ባላንስ ከሌለ ካርድ መምረጥ አይችልም፤ ባላንስ እንዲሞላ ይጠየቃል
           if (balance < currentStake) {
             showBotInterface();
             depositPromptBox.classList.remove("hidden-phase");
@@ -415,7 +489,6 @@ document.addEventListener("DOMContentLoaded", function () {
     clearInterval(callingInterval);
     clearInterval(nextRoundInterval);
 
-    // 25 እና 50 ብር ላይ ብቻ ባላንስ ካለቀ ወደ መነሻ ገጽ ይመልሳል (10 ብር ግን ለእይታ ክፍት ነው)
     if (currentStake > 10 && balance < currentStake) {
       showBotInterface();
       depositPromptBox.classList.remove("hidden-phase");
