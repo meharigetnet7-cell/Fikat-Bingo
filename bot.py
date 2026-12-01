@@ -26,7 +26,7 @@ MIN_DEPOSIT = 20.0
 MIN_WITHDRAWAL = 50.0
 
 WELCOME_TEXT = (
-    "እንኳን ወደ ፊካት ቢንጎ በደህና መጡ ጨዋታውን ለመጀመር ከታች play የሚለውን ይጫኑ"
+    "እንኳን ወደ Fikat Bingo በደህና መጡ ጨዋታውን ለመጀመር ከታች play የሚለውን ይጫኑ"
 )
 
 logging.basicConfig(level=logging.INFO)
