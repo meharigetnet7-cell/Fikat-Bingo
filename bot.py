@@ -416,7 +416,28 @@ async def health_check():
 @app.post("/webhook")
 async def webhook_receiver(payload: dict):
     logging.info(f"Received webhook payload: {payload}")
-    return {"status": "received"}
+    raw_text = (
+        payload.get("message")
+        or payload.get("sms")
+        or payload.get("text")
+        or str(payload)
+    )
+    amount = extract_amount_from_sms(str(raw_text))
+    tx_ref = extract_tx_reference(str(raw_text))
+
+    if bot and ADMIN_ID:
+        try:
+            await bot.send_message(
+                ADMIN_ID,
+                f"📩 Webhook SMS ደርሷል\n"
+                f"መጠን: {amount if amount is not None else 'አልተገኘም'}\n"
+                f"ማጣቀሻ: {tx_ref or 'አልተገኘም'}\n"
+                f"ጽሑፍ: {raw_text}",
+            )
+        except Exception as e:
+            logging.error(f"Failed to send webhook notification to admin: {e}")
+
+    return {"status": "received", "amount": amount, "tx_ref": tx_ref}
 
 
 @app.post("/verify-payment")
@@ -433,8 +454,7 @@ async def verify_payment(payload: PaymentPayload):
     if age < timedelta(seconds=0) or age > timedelta(minutes=EXPIRY_MINUTES):
         raise HTTPException(status_code=400, detail="Transaction expired (over 10 minutes).")
 
-    if not user_exists(payload.user_id):
-        raise HTTPException(status_code=404, detail="User not found.")
+    upsert_user(payload.user_id)
 
     conn = get_connection()
     cursor = conn.cursor()
