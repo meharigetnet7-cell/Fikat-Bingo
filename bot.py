@@ -413,6 +413,12 @@ async def health_check():
     return {"status": "ok"}
 
 
+@app.post("/webhook")
+async def webhook_receiver(payload: dict):
+    logging.info(f"Received webhook payload: {payload}")
+    return {"status": "received"}
+
+
 @app.post("/verify-payment")
 async def verify_payment(payload: PaymentPayload):
     if payload.amount < MIN_DEPOSIT:
