@@ -10,7 +10,7 @@ from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -18,6 +18,10 @@ from pydantic import BaseModel
 API_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 WEB_APP_URL = os.getenv("WEB_APP_URL", "https://fikat.app.aletcloud.com/")
+WEBHOOK_PATH = os.getenv("BOT_WEBHOOK_PATH", "/tg-webhook")
+WEBHOOK_URL = os.getenv(
+    "BOT_WEBHOOK_URL", f"{WEB_APP_URL.rstrip('/')}{WEBHOOK_PATH}"
+)
 DB_NAME = "bot_database.db"
 TELEBIRR_NUMBER = "0932596607"
 CBE_ACCOUNT = "1000278191811"
@@ -36,8 +40,6 @@ dp = Dispatcher(storage=MemoryStorage())
 app = FastAPI()
 
 app.mount("/static", StaticFiles(directory="."), name="static")
-
-_bot_task: asyncio.Task | None = None
 
 
 class PaymentPayload(BaseModel):
@@ -413,6 +415,16 @@ async def health_check():
     return {"status": "ok"}
 
 
+@app.post(WEBHOOK_PATH)
+async def telegram_webhook(request: Request):
+    if not bot:
+        raise HTTPException(status_code=503, detail="Bot token is not configured.")
+    data = await request.json()
+    update = types.Update.model_validate(data)
+    await dp.feed_update(bot, update)
+    return {"ok": True}
+
+
 @app.post("/webhook")
 async def webhook_receiver(payload: dict):
     logging.info(f"Received webhook payload: {payload}")
@@ -519,25 +531,21 @@ async def verify_payment(payload: PaymentPayload):
 
 @app.on_event("startup")
 async def on_startup():
-    global _bot_task
     init_db()
     if bot:
-        await bot.delete_webhook(drop_pending_updates=True)
-        _bot_task = asyncio.create_task(dp.start_polling(bot))
+        await bot.set_webhook(url=WEBHOOK_URL, drop_pending_updates=True)
+        logging.info(f"Telegram webhook configured at: {WEBHOOK_URL}")
     else:
         logging.error("Bot could not be initialized due to missing token.")
 
 
 @app.on_event("shutdown")
 async def on_shutdown():
-    global _bot_task
-    if _bot_task:
-        _bot_task.cancel()
-        try:
-            await _bot_task
-        except asyncio.CancelledError:
-            pass
     if bot:
+        try:
+            await bot.delete_webhook()
+        except Exception as e:
+            logging.error(f"Failed to delete webhook on shutdown: {e}")
         await bot.session.close()
 
 
