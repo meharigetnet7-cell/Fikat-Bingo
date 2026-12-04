@@ -15,14 +15,28 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-API_TOKEN = os.getenv("BOT_TOKEN")
-ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
-WEB_APP_URL = os.getenv("WEB_APP_URL", "https://fikat.app.aletcloud.com/")
-WEBHOOK_PATH = os.getenv("BOT_WEBHOOK_PATH", "/tg-webhook")
-WEBHOOK_URL = os.getenv(
-    "BOT_WEBHOOK_URL", f"{WEB_APP_URL.rstrip('/')}{WEBHOOK_PATH}"
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
 )
-DB_NAME = "bot_database.db"
+logger = logging.getLogger("fikat_bingo")
+
+API_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
+WEB_APP_URL = os.getenv("WEB_APP_URL", "https://fikat.app.aletcloud.com/").strip()
+
+# Normalize webhook path so "/tg-webhook" and "tg-webhook" both work cleanly
+raw_webhook_path = os.getenv("BOT_WEBHOOK_PATH", "/tg-webhook").strip()
+WEBHOOK_PATH = "/" + raw_webhook_path.lstrip("/")
+
+# Allow explicit BOT_WEBHOOK_URL; otherwise build from WEB_APP_URL + WEBHOOK_PATH
+base_url = WEB_APP_URL.rstrip("/")
+if base_url.endswith(WEBHOOK_PATH):
+    WEBHOOK_URL = os.getenv("BOT_WEBHOOK_URL", base_url).strip()
+else:
+    WEBHOOK_URL = os.getenv("BOT_WEBHOOK_URL", f"{base_url}{WEBHOOK_PATH}").strip()
+
+DB_NAME = os.getenv("DB_PATH", "bot_database.db")
 TELEBIRR_NUMBER = "0932596607"
 CBE_ACCOUNT = "1000278191811"
 EXPIRY_MINUTES = 10
@@ -33,13 +47,12 @@ WELCOME_TEXT = (
     "እንኳን ወደ Fikat Bingo በደህና መጡ ጨዋታውን ለመጀመር ከታች play የሚለውን ይጫኑ"
 )
 
-logging.basicConfig(level=logging.INFO)
-
 bot = Bot(token=API_TOKEN) if API_TOKEN else None
 dp = Dispatcher(storage=MemoryStorage())
 app = FastAPI()
 
-app.mount("/static", StaticFiles(directory="."), name="static")
+if os.path.isdir("static"):
+    app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
 class PaymentPayload(BaseModel):
@@ -51,7 +64,7 @@ class PaymentPayload(BaseModel):
 
 
 def get_connection():
-    conn = sqlite3.connect(DB_NAME)
+    conn = sqlite3.connect(DB_NAME, timeout=15)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -407,7 +420,9 @@ def is_admin(user_id: int) -> bool:
 
 @app.get("/")
 async def read_index():
-    return FileResponse("index.html")
+    if os.path.exists("index.html"):
+        return FileResponse("index.html")
+    return {"status": "ok", "message": "Fikat Bingo service running"}
 
 
 @app.get("/health")
@@ -416,10 +431,13 @@ async def health_check():
 
 
 @app.post(WEBHOOK_PATH)
+@app.post("/tg/webhook")
+@app.post("/tg-webhook")
 async def telegram_webhook(request: Request):
     if not bot:
         raise HTTPException(status_code=503, detail="Bot token is not configured.")
     data = await request.json()
+    logger.info("Incoming Telegram update: %s", data)
     update = types.Update.model_validate(data)
     await dp.feed_update(bot, update)
     return {"ok": True}
@@ -427,7 +445,7 @@ async def telegram_webhook(request: Request):
 
 @app.post("/webhook")
 async def webhook_receiver(payload: dict):
-    logging.info(f"Received webhook payload: {payload}")
+    logger.info("Received webhook payload: %s", payload)
     raw_text = (
         payload.get("message")
         or payload.get("sms")
@@ -447,7 +465,7 @@ async def webhook_receiver(payload: dict):
                 f"ጽሑፍ: {raw_text}",
             )
         except Exception as e:
-            logging.error(f"Failed to send webhook notification to admin: {e}")
+            logger.error("Failed to send webhook notification to admin: %s", e)
 
     return {"status": "received", "amount": amount, "tx_ref": tx_ref}
 
@@ -524,7 +542,7 @@ async def verify_payment(payload: PaymentPayload):
                 f"አዲስ ባላንስ: {new_bal:.2f} ETB",
             )
     except Exception as e:
-        logging.error(f"Failed to notify user {payload.user_id}: {e}")
+        logger.error("Failed to notify user %s: %s", payload.user_id, e)
 
     return {"status": "success", "message": "Payment verified and balance updated.", "balance": new_bal}
 
@@ -534,9 +552,9 @@ async def on_startup():
     init_db()
     if bot:
         await bot.set_webhook(url=WEBHOOK_URL, drop_pending_updates=True)
-        logging.info(f"Telegram webhook configured at: {WEBHOOK_URL}")
+        logger.info("Telegram webhook configured at: %s", WEBHOOK_URL)
     else:
-        logging.error("Bot could not be initialized due to missing token.")
+        logger.error("Bot could not be initialized due to missing token.")
 
 
 @app.on_event("shutdown")
@@ -545,7 +563,7 @@ async def on_shutdown():
         try:
             await bot.delete_webhook()
         except Exception as e:
-            logging.error(f"Failed to delete webhook on shutdown: {e}")
+            logger.error("Failed to delete webhook on shutdown: %s", e)
         await bot.session.close()
 
 
@@ -671,7 +689,7 @@ async def admin_add_balance(message: types.Message):
                 f"💰 ወደ ሂሳብዎ {amount:+.2f} ETB ገብቷል። አዲስ ባላንስ: {new_bal:.2f} ETB",
             )
     except Exception as e:
-        logging.error(f"Failed to notify user {target_id}: {e}")
+        logger.error("Failed to notify user %s: %s", target_id, e)
 
 
 @dp.message(Command("setbal"))
@@ -807,7 +825,7 @@ async def send_telebirr_number(callback: types.CallbackQuery):
 
 @dp.message(F.photo)
 async def reject_photo_receipt(message: types.Message):
-    return
+    await message.answer("ፎቶ ደረሰኝ አይቀበልም። እባክዎ የSMS ጽሑፍ ደረሰኝ ብቻ ይላኩ።")
 
 
 @dp.message(F.text & ~F.text.startswith("/"))
@@ -816,8 +834,9 @@ async def handle_text_and_sms(message: types.Message):
     user_id = message.from_user.id
     upsert_user(user_id, message.from_user.username or "")
 
-    is_valid, _ = is_valid_payment_sms(text)
+    is_valid, reason = is_valid_payment_sms(text)
     if not is_valid:
+        logger.info("SMS rejected for user %s due to reason: %s", user_id, reason)
         return
 
     amount = extract_amount_from_sms(text)
@@ -838,6 +857,7 @@ async def handle_text_and_sms(message: types.Message):
         )
         if cursor.fetchone() is not None:
             conn.rollback()
+            await message.answer("⚠️ ይህ ደረሰኝ ቀድሞ ጥቅም ላይ ውሏል።")
             return
 
         await message.answer("⏳ ደረሰኙ እየተመረመረ ነው...")
@@ -862,7 +882,7 @@ async def handle_text_and_sms(message: types.Message):
         conn.commit()
     except Exception as e:
         conn.rollback()
-        logging.error(f"SMS deposit error: {e}")
+        logger.error("SMS deposit error: %s", e)
         return
     finally:
         conn.close()
@@ -882,7 +902,7 @@ async def handle_text_and_sms(message: types.Message):
                 f"መጠን: {amount:.2f} ETB",
             )
     except Exception as e:
-        logging.error(f"Failed to send admin notification: {e}")
+        logger.error("Failed to send admin notification: %s", e)
 
 
 @dp.message(Command("play"))
@@ -929,7 +949,7 @@ async def play_bingo(message: types.Message):
                     f"🎉 እንኳን ደስ አለዎት! የጋበዙት ሰው በማሸነፉ 5% ኮሚሽን ({commission:.2f} ብር) አግኝተዋል።",
                 )
         except Exception as e:
-            logging.error(f"Failed to notify referrer: {e}")
+            logger.error("Failed to notify referrer: %s", e)
 
 
 @dp.message(Command("withdraw"))
@@ -987,7 +1007,7 @@ async def withdraw_prompt(message: types.Message):
                 f"መድረሻ፡ {destination}",
             )
     except Exception as e:
-        logging.error(f"Failed to send withdraw notification: {e}")
+        logger.error("Failed to send withdraw notification: %s", e)
 
 
 @dp.message(Command("invite"))
