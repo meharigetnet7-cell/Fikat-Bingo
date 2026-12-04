@@ -11,10 +11,17 @@ from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+
+# .env ፋይል ካለ ለመጫን (python-dotenv ካልተጫነ ችግር እንዳይፈጥር ተጠብቋል)
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 logging.basicConfig(
     level=logging.INFO,
@@ -22,7 +29,14 @@ logging.basicConfig(
 )
 logger = logging.getLogger("fikat_bingo")
 
-API_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+# ==========================================
+# የቦት ቶከን ማስገቢያ ቦታ (TOKEN INPUT)
+# በጥቅስ ምልክት ("...") ውስጥ የራስዎን ቶከን ያስገቡ
+# ምሳሌ: DIRECT_BOT_TOKEN = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+# ==========================================
+DIRECT_BOT_TOKEN = "9147541399:AAGtQv4kaPj2sl_ZmmpxCH4XBAOqGEAZIDE"
+
+API_TOKEN = (DIRECT_BOT_TOKEN.strip() or os.getenv("BOT_TOKEN", "").strip())
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 WEB_APP_URL = os.getenv("WEB_APP_URL", "https://fikat.app.aletcloud.com/").strip()
 
