@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 import asyncio
 import hashlib
@@ -25,17 +26,6 @@ API_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
 WEB_APP_URL = os.getenv("WEB_APP_URL", "https://fikat.app.aletcloud.com/").strip()
 
-# Normalize webhook path so "/tg-webhook" and "tg-webhook" both work cleanly
-raw_webhook_path = os.getenv("BOT_WEBHOOK_PATH", "/tg-webhook").strip()
-WEBHOOK_PATH = "/" + raw_webhook_path.lstrip("/")
-
-# Allow explicit BOT_WEBHOOK_URL; otherwise build from WEB_APP_URL + WEBHOOK_PATH
-base_url = WEB_APP_URL.rstrip("/")
-if base_url.endswith(WEBHOOK_PATH):
-    WEBHOOK_URL = os.getenv("BOT_WEBHOOK_URL", base_url).strip()
-else:
-    WEBHOOK_URL = os.getenv("BOT_WEBHOOK_URL", f"{base_url}{WEBHOOK_PATH}").strip()
-
 DB_NAME = os.getenv("DB_PATH", "bot_database.db")
 TELEBIRR_NUMBER = "0932596607"
 CBE_ACCOUNT = "1000278191811"
@@ -49,7 +39,41 @@ WELCOME_TEXT = (
 
 bot = Bot(token=API_TOKEN) if API_TOKEN else None
 dp = Dispatcher(storage=MemoryStorage())
-app = FastAPI()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    polling_task: asyncio.Task | None = None
+
+    if bot:
+        try:
+            # ቀድሞ የተቀመጠ webhook ካለ እንዳይጋጭ ያጸዳል
+            await bot.delete_webhook(drop_pending_updates=True)
+        except Exception as e:
+            logger.warning("Failed to delete previous webhook: %s", e)
+
+        polling_task = asyncio.create_task(
+            dp.start_polling(bot, handle_signals=False)
+        )
+        logger.info("Telegram bot started in POLLING mode.")
+    else:
+        logger.error("Bot could not be initialized due to missing BOT_TOKEN.")
+
+    yield
+
+    if polling_task:
+        polling_task.cancel()
+        try:
+            await polling_task
+        except asyncio.CancelledError:
+            pass
+
+    if bot:
+        await bot.session.close()
+
+
+app = FastAPI(lifespan=lifespan)
 
 if os.path.isdir("static"):
     app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -430,19 +454,6 @@ async def health_check():
     return {"status": "ok"}
 
 
-@app.post(WEBHOOK_PATH)
-@app.post("/tg/webhook")
-@app.post("/tg-webhook")
-async def telegram_webhook(request: Request):
-    if not bot:
-        raise HTTPException(status_code=503, detail="Bot token is not configured.")
-    data = await request.json()
-    logger.info("Incoming Telegram update: %s", data)
-    update = types.Update.model_validate(data)
-    await dp.feed_update(bot, update)
-    return {"ok": True}
-
-
 @app.post("/webhook")
 async def webhook_receiver(payload: dict):
     logger.info("Received webhook payload: %s", payload)
@@ -545,26 +556,6 @@ async def verify_payment(payload: PaymentPayload):
         logger.error("Failed to notify user %s: %s", payload.user_id, e)
 
     return {"status": "success", "message": "Payment verified and balance updated.", "balance": new_bal}
-
-
-@app.on_event("startup")
-async def on_startup():
-    init_db()
-    if bot:
-        await bot.set_webhook(url=WEBHOOK_URL, drop_pending_updates=True)
-        logger.info("Telegram webhook configured at: %s", WEBHOOK_URL)
-    else:
-        logger.error("Bot could not be initialized due to missing token.")
-
-
-@app.on_event("shutdown")
-async def on_shutdown():
-    if bot:
-        try:
-            await bot.delete_webhook()
-        except Exception as e:
-            logger.error("Failed to delete webhook on shutdown: %s", e)
-        await bot.session.close()
 
 
 @dp.message(Command("start"))
@@ -1057,7 +1048,7 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(
-        "bot:app",
+        "main:app",
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 3000)),
         reload=False,
