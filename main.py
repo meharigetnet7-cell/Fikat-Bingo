@@ -38,7 +38,7 @@ DIRECT_BOT_TOKEN = "9147541399:AAGtQv4kaPj2sl_ZmmpxCH4XBAOqGEAZIDE"
 
 API_TOKEN = (DIRECT_BOT_TOKEN.strip() or os.getenv("BOT_TOKEN", "").strip())
 ADMIN_ID = int(os.getenv("ADMIN_ID", "533712814"))
-WEB_APP_URL = os.getenv("WEB_APP_URL", "https://fikat.app.aletcloud.com/").strip()
+WEB_APP_URL = os.getenv("WEB_APP_URL", "https://https://fikat-bingo-production-a7aa43d5.up.railway.app").strip()
 
 DB_NAME = os.getenv("DB_PATH", "bot_database.db")
 TELEBIRR_NUMBER = "0932596607"
